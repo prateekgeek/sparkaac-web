@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f2a44">
+<title>SparkAAC</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>@font-face{font-family:"Atkinson Hyperlegible";src:url(fonts/AtkinsonHyperlegible-Regular.ttf) format("truetype");font-weight:400;font-display:swap}@font-face{font-family:"Atkinson Hyperlegible";src:url(fonts/AtkinsonHyperlegible-Bold.ttf) format("truetype");font-weight:700;font-display:swap}</style>
+<style>
+/* VOICE: calm, warm, unhurried — a tool a child trusts and a parent can set up tired at 10pm
+   IDEA: a laminated Fitzgerald-key communication board, made digital
+   PICTURE: the board itself, edge to edge, big colour-coded tiles
+   COLOUR and TYPE: Fitzgerald key colours on a deep navy frame; Atkinson Hyperlegible
+   LAYOUT: message strip on top, suggestions, grid fills the screen, board tabs at the bottom */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f6,#10141c);--frame:light-dark(#1f2a44,#0a0d13);--ink:light-dark(#141821,#eef1f6);--card:light-dark(#fff,#1b212c);--line:light-dark(#d5dbe5,#2c3442);--soft:light-dark(#5b6476,#a3adbf);--acc:#ff8a3d;
+--pron:light-dark(#ffe26a,#5c4d00);--verb:light-dark(#a6e89a,#1f5a1a);--desc:light-dark(#a8d0ff,#173f6e);--noun:light-dark(#ffc58c,#6b3a0c);--social:light-dark(#ffbcd6,#6b1f3d);--quest:light-dark(#d9c2ff,#43296e);--misc:light-dark(#fff,#2a2f3a);--folder:light-dark(#e9e1d3,#3a3328)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Atkinson Hyperlegible",system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column;height:100dvh;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--frame);color:#fff;padding:calc(env(safe-area-inset-top) + 8px) max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left));display:flex;gap:8px;align-items:stretch}
+.strip{flex:1;display:flex;gap:6px;align-items:center;overflow-x:auto;background:#fff;color:#141821;border:0;border-radius:14px;padding:6px 8px;min-height:68px;text-align:start;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.strip .ph{color:#6b7385;padding-inline:6px}
+.w{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:52px;padding:2px 6px;border-radius:10px;background:#f1f3f8}
+.w .s{font-size:24px;line-height:1.1}.w img{width:30px;height:30px;border-radius:6px;object-fit:cover}.w img.sv{object-fit:contain;border-radius:0}
+.w .l{font-size:13px;font-weight:700;white-space:nowrap}
+.ib{flex:none;width:56px;border:0;border-radius:14px;background:#33415f;color:#fff;display:grid;place-items:center;font-size:13px;font-weight:700;gap:2px;padding:6px 2px}
+.ib svg{width:24px;height:24px}
+.ib.go{background:var(--acc);color:#1b1206;width:72px}
+.ib.gear{width:44px;background:transparent;position:relative}
+.ib.gear .ring{position:absolute;inset:6px;border-radius:50%;border:3px solid var(--acc);clip-path:inset(0 0 100% 0)}
+.ib.gear.hold .ring{transition:clip-path .8s linear;clip-path:inset(0 0 0 0)}
+@media(max-width:420px){.ib{width:46px}.ib.go{width:58px}.ib span{display:none}}
+</style>
+<header class="top">
+  <button class="strip" id="strip" aria-label="Message. Tap to speak it."><span class="ph">Tap words to build a message</span></button>
+  <button class="ib go" id="say" aria-label="Speak message"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><span>Speak</span></button>
+  <button class="ib" id="back" aria-label="Delete last word"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 4H8L1 12l7 8h14V4zm-3.6 11.6L17 17l-3-3-3 3-1.4-1.4 3-3-3-3L11 8l3 3 3-3 1.4 1.4-3 3 3 3z"/></svg><span>Delete</span></button>
+  <button class="ib" id="clr" aria-label="Clear message"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg><span>Clear</span></button>
+  <button class="ib gear" id="gear" aria-label="Caregiver settings — press and hold" title="Hold to open settings"><span class="ring"></span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
+</header>
+
+<style>
+.edit{display:none;background:var(--acc);color:#1b1206;padding:8px 14px;align-items:center;gap:10px;font-weight:700}
+.edit.on{display:flex}.edit span{flex:1}
+.edit button{border:0;border-radius:10px;background:#1b1206;color:#fff;padding:8px 16px;min-height:40px;font-weight:700}
+.sugg{display:flex;gap:8px;overflow-x:auto;padding:8px 10px 0;min-height:0;scrollbar-width:none}
+.sugg:empty{display:none}
+.chip{flex:none;border:2px dashed var(--line);background:var(--card);border-radius:999px;padding:8px 16px;min-height:44px;font-weight:700}
+.chip.ai{border-style:solid;border-color:var(--quest)}
+</style>
+<div class="edit" id="editbar"><span>Editing — tap a button to change it</span><button id="done">Done</button></div>
+<div class="sugg" id="sugg" aria-label="Suggested next words"></div>
+
+<style>
+main{flex:1;overflow-y:auto;display:flex;flex-direction:column;padding:10px max(10px,env(safe-area-inset-right)) 10px max(10px,env(safe-area-inset-left))}
+.grid{flex:1 1 0;width:100%;display:grid;grid-template-columns:repeat(var(--cols,5),minmax(0,1fr));gap:clamp(6px,1.2vw,10px);max-width:1400px;margin:0 auto}
+.t{position:relative;min-height:0;border:2px solid rgb(0 0 0/.12);border-radius:16px;background:var(--c,var(--misc));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 4px;box-shadow:0 3px 0 rgb(0 0 0/.14);transition:transform .08s}
+.t:active{transform:translateY(2px);box-shadow:0 1px 0 rgb(0 0 0/.14)}
+.t .s{font-size:clamp(26px,calc(36vw / var(--cols,5)),56px);line-height:1}
+.t img{width:62%;aspect-ratio:1;object-fit:cover;border-radius:10px}
+.t img.sv{width:auto;height:66%;max-width:88%;aspect-ratio:auto;object-fit:contain;border-radius:8px;background:light-dark(transparent,#fff);padding:2px}
+.t .l{font-weight:700;font-size:clamp(11px,calc(15vw / var(--cols,5)),20px);line-height:1.1;text-align:center;overflow-wrap:break-word;hyphens:auto;max-width:100%}
+.t.folder{--c:var(--folder);border-radius:6px 16px 16px 16px}
+.t.folder::before{content:"";position:absolute;top:-2px;left:-2px;width:42%;height:10px;background:inherit;border:2px solid rgb(0 0 0/.12);border-bottom:0;border-radius:6px 8px 0 0;transform:translateY(-6px)}
+.t.home{--c:var(--card)}
+.t.add{--c:transparent;border:2px dashed var(--soft);box-shadow:none;color:var(--soft)}
+.editing .t:not(.add):not(.home){outline:2px dashed var(--acc);outline-offset:2px}
+.c-pron{--c:var(--pron)}.c-verb{--c:var(--verb)}.c-desc{--c:var(--desc)}.c-noun{--c:var(--noun)}.c-social{--c:var(--social)}.c-quest{--c:var(--quest)}.c-misc{--c:var(--misc)}
+nav{display:flex;gap:6px;overflow-x:auto;background:var(--card);border-top:1px solid var(--line);padding:8px max(10px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));scrollbar-width:none}
+nav button{flex:none;border:0;border-radius:12px;background:transparent;padding:8px 12px;min-height:48px;display:flex;align-items:center;gap:6px;font-weight:700;color:var(--soft)}
+nav button[aria-current=true]{background:var(--frame);color:#fff}
+nav .s{font-size:20px}
+@media(max-height:520px){.top{padding-top:calc(env(safe-area-inset-top) + 4px);padding-bottom:4px}.strip{min-height:46px;padding:3px 6px}.ib{padding:3px 2px}.ib span{display:none}
+ .quick{padding-top:4px;gap:4px}.q{min-height:40px;flex-direction:row;gap:4px;font-size:13px}.q img.sv{width:22px;height:22px}
+ main{padding-top:4px;padding-bottom:4px}nav{padding-top:3px;padding-bottom:calc(3px + env(safe-area-inset-bottom))}nav button{min-height:38px;padding:4px 10px}
+ .t{border-radius:10px;padding:2px}.t .l{font-size:12px}.sugg{padding-top:4px}.chip{min-height:36px;padding:4px 12px}}
+@media(max-width:400px){nav button{padding:6px 8px;font-size:14px}}nav img.sv{width:26px;height:26px;object-fit:contain;background:light-dark(transparent,#fff);border-radius:6px}
+.toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--frame);color:#fff;padding:10px 16px;border-radius:12px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+</style>
+<style>
+.quick{display:flex;gap:8px;overflow-x:auto;padding:8px max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left));scrollbar-width:none}
+.quick:empty{display:none}
+.q{flex:1 0 70px;max-width:140px;min-height:64px;border:2px solid rgb(0 0 0/.12);border-radius:14px;background:var(--c,var(--misc));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:700;font-size:15px;line-height:1.05;text-align:center;box-shadow:0 3px 0 rgb(0 0 0/.14);padding:4px}
+.q:active{transform:translateY(2px);box-shadow:0 1px 0 rgb(0 0 0/.14)}
+.q .s{font-size:24px;line-height:1}.q img.sv{width:30px;height:30px;object-fit:contain;background:light-dark(transparent,#fff);border-radius:6px}
+@media(max-width:600px){.quick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.q{max-width:none;min-height:56px;font-size:13px}.q .s{font-size:20px}}
+</style>
+<div class="quick" id="quick" aria-label="Quick words"></div>
+<main id="main"><div class="grid" id="grid" aria-label="Communication board"></div></main>
+<nav id="tabs" aria-label="Boards"></nav>
+<div class="toast" id="toast" role="status"></div>
+
+<style>
+dialog{border:0;border-radius:20px;padding:0;width:min(560px,94vw);max-height:90dvh;background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgb(0 0 0/.35)}
+dialog::backdrop{background:rgb(10 13 19/.6)}
+.dh{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card);z-index:1}
+.dh h2{margin:0;font-size:22px;flex:1}
+.db{padding:6px 18px 18px;overflow-y:auto}
+.x{border:0;background:transparent;width:44px;height:44px;border-radius:10px;font-size:26px;line-height:1}
+.sec{padding:14px 0;border-bottom:1px solid var(--line)}.sec:last-child{border-bottom:0}
+.sec h3{margin:0 0 8px;font-size:17px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0}
+.row label{flex:1 1 160px}
+.hint{color:var(--soft);font-size:14px;margin:4px 0}
+input[type=text],input[type=search],input[type=password],select,textarea{width:100%;font-size:16px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);min-height:44px}
+input[type=range]{flex:1 1 120px;accent-color:var(--acc)}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--acc)}
+textarea{min-height:90px;font-family:ui-monospace,monospace;font-size:13px}
+.btn{border:0;border-radius:12px;padding:10px 16px;min-height:44px;font-weight:700;background:var(--bg);border:1.5px solid var(--line)}
+.btn.p{background:var(--frame);color:#fff;border-color:transparent}
+.btn.o{background:var(--acc);color:#1b1206;border-color:transparent}
+.btn.d{color:#c62828}
+.plan{border-radius:16px;padding:16px;background:linear-gradient(135deg,var(--quest),var(--desc));color:light-dark(#1b1440,#fff)}
+.plan b{font-size:28px}.plan ul{margin:8px 0 12px;padding-left:20px}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--quest);color:light-dark(#1b1440,#fff);vertical-align:middle}
+.pin{font-size:28px!important;letter-spacing:.4em;text-align:center}
+.prev{width:96px;height:96px;border-radius:16px;display:grid;place-items:center;font-size:48px;border:2px solid rgb(0 0 0/.12);background:var(--c,var(--misc))}
+.prev img{width:72px;height:72px;object-fit:cover;border-radius:10px}.prev img.sv{object-fit:contain;border-radius:0;background:#fff}
+.symres{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px;max-height:260px;overflow-y:auto;margin-top:8px}
+.symres button{border:2px solid var(--line);background:#fff;border-radius:12px;padding:4px;min-height:72px;display:flex;flex-direction:column;align-items:center;gap:2px;color:#141821;font-size:11px;line-height:1.1}
+.symres button[aria-pressed=true]{border-color:var(--acc)}
+.symres img{width:44px;height:44px;object-fit:contain}
+.profs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0}
+@media(max-width:480px){.profs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pf{border:2px solid var(--line);background:var(--bg);border-radius:14px;padding:10px 6px;min-height:84px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:14px}
+.pf .s{font-size:28px;line-height:1}.pf span:last-child{color:var(--soft);font-size:13px}
+.pf[aria-pressed=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 18%,var(--bg))}
+.bl{display:flex;align-items:center;gap:8px;padding:6px 0}.bl span{flex:1}
+</style>
+
+<dialog id="dPin"><form method="dialog" id="fPin"><div class="dh"><h2>Caregiver PIN</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
+<div class="db"><p class="hint">Enter your PIN to open settings.</p><input id="pinIn" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN"><p class="hint" id="pinErr"></p><div class="row"><button class="btn p" id="pinGo" value="go">Open settings</button></div></div></form></dialog>
+
+<dialog id="dSet"><div class="dh"><h2>Settings</h2><button class="x" data-close aria-label="Close">×</button></div><div class="db" id="setBody"></div></dialog>
+
+<dialog id="dEdit"><div class="dh"><h2 id="edTitle">Edit button</h2><button class="x" data-close aria-label="Close">×</button></div><div class="db">
+<div class="row"><div class="prev" id="edPrev"></div><div style="flex:1"><button class="btn" id="edPhotoBtn">Use a photo</button> <button class="btn" id="edPhotoRm">Remove photo</button><input type="file" id="edFile" accept="image/*" hidden><p class="hint">A photo of the child’s real cup, toy or person often works best.</p></div></div>
+<div class="row"><label>Word on the button<input type="text" id="edLabel" maxlength="40"></label></div>
+<div class="row"><label>What it says out loud (optional)<input type="text" id="edSay" maxlength="120" placeholder="Same as the word"></label></div>
+<div class="row"><label>Find a symbol<input type="search" id="edFind" placeholder="Try: swim, cup, grandma" autocomplete="off"></label><label style="flex:0 1 110px">or an emoji<input type="text" id="edEmoji" maxlength="8"></label></div>
+<div class="symres" id="edRes"></div><p class="hint" id="edLib"></p>
+<div class="row"><label>Colour<select id="edCat"><option value="pron">Yellow — people words</option><option value="verb">Green — actions</option><option value="desc">Blue — describing</option><option value="noun">Orange — things</option><option value="social">Pink — social</option><option value="quest">Purple — questions</option><option value="misc">White — other</option><option value="folder">Folder</option></select></label></div>
+<div class="row"><label>Opens a board<select id="edLink"></select></label></div>
+<div class="row"><button class="btn p" id="edSave">Save</button><button class="btn d" id="edDel">Delete button</button></div>
+</div></dialog>
+
+<dialog id="dPlus"><div class="dh"><h2>SparkAAC Plus</h2><button class="x" data-close aria-label="Close">×</button></div><div class="db">
+<div class="plan"><b>$10</b> / month<ul><li>Unlimited custom buttons and photos</li><li>Make your own boards</li><li>AI next-word suggestions</li><li>AI board builder: type "swimming lesson", get a board</li></ul>
+<p style="margin:0">The core board, speech and caregiver lock stay free forever.</p></div>
+<p class="hint" id="plusWhy"></p>
+<p class="hint">Payments aren't connected in this prototype. Turn Plus on below to try it.</p>
+<div class="row"><button class="btn o" id="plusOn">Turn on Plus (demo)</button></div></div></dialog>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='sparkaac.v1',OLDKEY='openaac.v1',FREE_CUSTOM=12,CATS=['pron','verb','desc','noun','social','quest','misc','folder'];
+const uid=()=>Math.random().toString(36).slice(2,9);
+/* Symbols: Mulberry (m/) for concrete words, OpenMoji (o/) for the rest. Bundled, so they look the same on every device. */
+const SYMMAP={want:'want_to',help:'help_to',go:'go_to',eat:'eat_to',drink:'drink_to',play:'play_to',look:'look_to',open:'open_to',more:'more',big:'large',little:'little','all done':'finish',what:'what',where:'where',bathroom:'toilet',
+Food:'food',Drinks:'drink',People:'family',Places:'house',Play:'toys',Body:'body_outline',
+apple:'apple',banana:'banana',bread:'bread',cheese:'cheese',chicken:'chicken',crackers:'biscuits',pasta:'pasta',pizza:'pizza',rice:'rice',yogurt:'yogurt',water:'water',milk:'milk',juice:'orange_juice',hot:'hot',hungry:'hungry',thirsty:'thirsty','too loud':'loud',
+mom:'mum_parent',dad:'dad_parent',teacher:'teacher_1a',grandma:'grandmother',grandpa:'grandfather',doctor:'doctor_1a',home:'house',school:'school',car:'car',outside:'outside',bed:'single_bed',store:'shop',bath:'bath',
+music:'music',swing:'swing',ball:'ball',bubbles:'bubbles',TV:'flatscreen_tv',blocks:'bricks',puzzle:'jigsaw_puzzle',draw:'draw_to',head:'head',ear:'ear',eye:'eye',mouth:'mouth',tooth:'tooth',hand:'right_hand',foot:'foot',tummy:'stomach',itchy:'itch',break:'relax_to'};
+const SYMO={stop:'1F6D1',feel:'2764'};
+const emojiSym=e=>e?'o/'+[...e].map(c=>c.codePointAt(0).toString(16).toUpperCase()).filter(h=>h!=='FE0F').join('-'):undefined;
+const symFor=(label,emoji)=>SYMMAP[label]?'m/'+SYMMAP[label]:SYMO[label]?'o/'+SYMO[label]:emojiSym(emoji);
+const safeSym=s=>typeof s==='string'&&/^[mo]\/[A-Za-z0-9_-]+$/.test(s);
+const B=(label,emoji,cat,x={})=>({id:uid(),label,emoji,cat,sym:symFor(label,emoji),...x});
+const F=(label,emoji,link)=>B(label,emoji,'folder',{link});
+const list=(cat,s)=>s.split('|').map(p=>{const [l,e,c]=p.split(':');return B(l,e,c||cat)});
+
+const QUICK=()=>[...list('social','yes:✅|no:❌'),...list('verb','help:🆘|stop:✋'),B('more','➕','desc'),...list('social','break:⏸️|all done:🏁'),B('bathroom','🚽','noun'),B('hurt','🤕','desc')];
+function seed(){return{v:1,plan:'free',quick:QUICK(),settings:{autoFit:true,cols:5,colsLand:7,theme:'auto',orient:'default',autoPin:false,rate:0.95,voice:'',engine:'auto',profile:'',pitch:1,claudeVoice:'',speakOnTap:true,pin:'',ai:true},learn:{},order:['core','food','drinks','feel','people','places','play','body'],boards:{
+core:{name:'Home',emoji:'🏠',buttons:[...list('pron','I:🙋|you:👉'),...list('verb','want:🤲|go:🏃|like:👍|eat:🍽️|drink:🥤|play:🧸|feel:💭|look:👀|open:📂'),...list('desc','not:🚫|big:🐘|little:🐭'),...list('social','please:🙏|thank you:💛'),...list('quest','what:❓|where:📍'),
+F('Food','🍎','food'),F('Drinks','🧃','drinks'),F('Feelings','😊','feel'),F('People','👨‍👩‍👧','people'),F('Places','🏡','places'),F('Play','🎮','play'),F('Body','🧍','body')]},
+food:{name:'Food',emoji:'🍎',buttons:list('noun','apple:🍎|banana:🍌|bread:🍞|cheese:🧀|chicken:🍗|crackers:🍘|pasta:🍝|pizza:🍕|rice:🍚|yogurt:🥣|cookie:🍪|snack:🥨')},
+drinks:{name:'Drinks',emoji:'🧃',buttons:list('noun','water:💧|milk:🥛|juice:🧃|cup:🥤|cold:🧊:desc|hot:🔥:desc')},
+feel:{name:'Feelings',emoji:'😊',buttons:list('desc','happy:😊|sad:😢|angry:😠|scared:😨|tired:😴|sick:🤒|excited:🤩|calm:😌|frustrated:😤|too loud:🔊|hungry:😋|thirsty:🥵')},
+people:{name:'People',emoji:'👨‍👩‍👧',buttons:list('pron','mom:👩|dad:👨|teacher:🧑‍🏫|friend:🧒|grandma:👵|grandpa:👴|doctor:🧑‍⚕️|me:🙋')},
+places:{name:'Places',emoji:'🏡',buttons:list('noun','home:🏠|school:🏫|park:🌳|car:🚗|outside:🌤️|bed:🛏️|store:🛒|bath:🛁')},
+play:{name:'Play',emoji:'🎮',buttons:list('noun','tablet:📱|music:🎵|swing:🛝|ball:⚽|bubbles:🫧|book:📖|TV:📺|blocks:🧱|puzzle:🧩|draw:🖍️')},
+body:{name:'Body',emoji:'🧍',buttons:list('noun','head:🧠|ear:👂|eye:👁️|mouth:👄|tooth:🦷|hand:✋|foot:🦶|tummy:🤢|itchy:🦟:desc')}
+}}}
+
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY)||localStorage.getItem(OLDKEY))}catch(e){} /* keeps boards saved under the old name */
+if(!S||!S.boards||!S.boards.core)S=seed();
+S.settings={...seed().settings,...S.settings};S.learn=S.learn||{};
+if(!Array.isArray(S.quick))S.quick=QUICK();
+/* give older saved boards real symbols (photos are kept) */
+for(const b of [...Object.values(S.boards).flatMap(x=>x.buttons),...S.quick])if(b.sym===undefined&&!(typeof b.img==='string'&&b.img))b.sym=symFor(b.label,b.emoji);
+for(const bd of Object.values(S.boards))if(bd.sym===undefined)bd.sym=symFor(bd.name,bd.emoji);
+if(S.settings.showQuick===undefined)S.settings.showQuick=true;
+if(S.settings.autoFit===undefined)S.settings.autoFit=true;
+if(!S.settings.v3){const Q=new Set(['yes','no','help','stop','more','all done','bathroom','hurt']);
+  for(const bd of Object.values(S.boards))bd.buttons=bd.buttons.filter(b=>b.custom||!Q.has(b.label));S.settings.v3=1}
+if(!S.settings.v2){S.settings.engine='auto';S.settings.v2=1} /* v1 saved 'device' by default */
+S.order=(S.order||Object.keys(S.boards)).filter(k=>S.boards[k]);
+let editSym,symLib=null,symLibTried=false,cur='core',strip=[],editing=false,sample=null,tts=null,aiCtl=null,aiTimer=0,editId=null,editPhoto=undefined,voices=[];
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Storage is full — try smaller or fewer photos');return false}}
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2600)}
+/* FREE_LAUNCH: first store release is fully free — every customization unlocked, no Plus/billing UI.
+   Set to false once Google Play / App Store subscriptions are connected. */
+const FREE_LAUNCH=true;
+const PRIVACY_URL='privacy.html';
+const plus=()=>FREE_LAUNCH||S.plan==='plus';
+const PB=()=>FREE_LAUNCH?'':' <span class="badge">Plus</span>';
+const allBtns=()=>Object.values(S.boards).flatMap(b=>b.buttons);
+const customCount=()=>allBtns().filter(b=>b.custom).length;
+const safeImg=u=>typeof u==='string'&&/^data:image\/(png|jpe?g|webp|gif);base64,/.test(u);
+const sym=b=>safeImg(b.img)?`<img src="${esc(b.img)}" alt="">`:safeSym(b.sym)?`<img class="sv" src="symbols/${b.sym}.svg" alt="" data-e="${esc(b.emoji||'')}">`:`<span class="s" aria-hidden="true">${esc(b.emoji||'⬜')}</span>`;
+/* if a symbol file is missing (e.g. in a web preview), fall back to the emoji */
+document.addEventListener('error',e=>{const t=e.target;if(t&&t.tagName==='IMG'&&t.classList.contains('sv')){const s=document.createElement('span');s.className='s';s.setAttribute('aria-hidden','true');s.textContent=t.dataset.e||'⬜';t.replaceWith(s)}},true);
+
+/* ---------- render ---------- */
+/* ---------- screen: theme, orientation, pinning ---------- */
+const LAND=matchMedia('(orientation: landscape)');
+/* Auto-fit: pick the column count that gives the biggest buttons with no scrolling.
+   Sized for the fullest board (Home), so every board shares one grid and spots never move. */
+let fitCols=0;
+const maxN=()=>Math.max(S.boards.core.buttons.length+(S.settings.showQuick?0:S.quick.length),...Object.keys(S.boards).filter(k=>k!=='core').map(k=>S.boards[k].buttons.length+1),6);
+function bestCols(){
+  const m=document.getElementById('main');if(!m)return 5;
+  const cs=getComputedStyle(m),W=m.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),H=m.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+  if(W<200||H<150)return fitCols||5;
+  const n=maxN();
+  const gap=W<600?6:10;let best=4,score=0;
+  for(let c=3;c<=10;c++){const r=Math.ceil(n/c),tw=(W-gap*(c-1))/c,th=(H-gap*(r-1))/r;
+    const s=Math.min(tw,th*1.25);if(s>score+0.5){score=s;best=c}}
+  return best;
+}
+const effCols=()=>S.settings.autoFit?(fitCols||(fitCols=bestCols())):LAND.matches?S.settings.colsLand:S.settings.cols;
+const isNative=()=>{const C=window.Capacitor;return!!(C&&C.isNativePlatform&&C.isNativePlatform())};
+const kiosk=()=>isNative()&&window.Capacitor.Plugins?window.Capacitor.Plugins.Kiosk:null;
+const isTablet=()=>Math.min(screen.width,screen.height)>=600;
+function applyScreen(){
+  const s=S.settings,r=document.documentElement;
+  if(s.theme==='light'||s.theme==='dark'){r.dataset.theme=s.theme;r.dataset.own='1'}
+  else if(r.dataset.own){delete r.dataset.theme;delete r.dataset.own}
+  const K=kiosk();
+  if(K&&K.setOrientation){const m=s.orient==='default'?(isTablet()?'landscape':'rotate'):s.orient;K.setOrientation({mode:m}).catch(()=>{})}
+}
+function pinApp(on){
+  const K=kiosk();if(!K)return Promise.resolve(false);
+  return(on?K.start():K.stop()).then(()=>true).catch(e=>{toast(on?'Couldn’t pin the app':'Couldn’t unpin the app');return false});
+}
+LAND.addEventListener('change',()=>{fitCols=0;render()});
+/* re-fit when the screen or window size changes */
+let fitRaf=0;new ResizeObserver(()=>{cancelAnimationFrame(fitRaf);fitRaf=requestAnimationFrame(()=>{if(!S.settings.autoFit)return;const c=bestCols();if(c!==fitCols){fitCols=c;render()}})}).observe(document.getElementById('main'));
+function render(){
+  if(S.settings.autoFit)fitCols=bestCols();
+  document.documentElement.style.setProperty('--cols',effCols());
+  const bd=S.boards[cur]||S.boards.core;
+  let h='';
+  if(cur!=='core')h+=`<button class="t home" data-home><span class="s" aria-hidden="true">⬅️</span><span class="l">Home</span></button>`;
+  const list_=cur==='core'&&!S.settings.showQuick?[...S.quick,...bd.buttons]:bd.buttons;
+  h+=list_.map(b=>`<button class="t ${b.cat==='folder'?'folder':'c-'+esc(CATS.includes(b.cat)?b.cat:'misc')}" data-id="${esc(b.id)}" aria-label="${esc(b.label)}${b.link?' board':''}">${sym(b)}<span class="l">${esc(b.label)}</span></button>`).join('');
+  if(editing)h+=`<button class="t add" data-add><span class="s" aria-hidden="true">＋</span><span class="l">Add button</span></button>`;
+  const g=$('#grid');g.innerHTML=h;g.classList.toggle('editing',editing);
+  /* Same rows on every board (sized to Home), so each spot keeps its size and place: motor memory, no scrolling */
+  const cols=effCols(),n=(cur!=='core')+list_.length+(editing?1:0);
+  const rows=Math.max(Math.ceil(n/cols),Math.ceil(maxN()/cols),2);
+  const minh=innerHeight<520?44:innerWidth<600?52:76;
+  g.style.gridTemplateRows=`repeat(${rows},minmax(${minh}px,1fr))`;
+  g.style.minHeight=`${rows*(minh+6)}px`; /* only scrolls if the screen is truly too short */
+  $('#tabs').innerHTML=S.order.map(k=>{const b=S.boards[k];return`<button data-tab="${esc(k)}" aria-current="${k===cur}">${sym({emoji:b.emoji||'📁',sym:b.sym||symFor(b.name,b.emoji)})}${esc(b.name)}</button>`}).join('');
+  $('#editbar').classList.toggle('on',editing);
+  $('#quick').innerHTML=S.settings.showQuick?S.quick.map(b=>`<button class="q c-${esc(CATS.includes(b.cat)?b.cat:'misc')}" data-q="${esc(b.id)}" aria-label="${esc(b.label)}">${sym(b)}${esc(b.label)}</button>`).join(''):'';
+}
+function renderStrip(){
+  const el=$('#strip');
+  el.innerHTML=strip.length?strip.map(w=>`<span class="w">${sym(w)}<span class="l">${esc(w.label)}</span></span>`).join(''):'<span class="ph">Tap words to build a message</span>';
+  el.scrollLeft=el.scrollWidth;
+}
+
+/* ---------- speech ---------- */
+function loadVoices(){try{voices=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang))}catch(e){voices=[]}}
+try{loadVoices();speechSynthesis.onvoiceschanged=loadVoices}catch(e){}
+/* Voice profiles: g = preferred voice gender, pitch/rate tuned per age band. Child sound comes from pitch, so it needs the device voice. */
+const PROFILES={
+  girl36:{n:'Girl',a:'3–6',e:'👧',g:'f',pitch:1.6,rate:0.9,kid:1},
+  girl712:{n:'Girl',a:'7–12',e:'👧',g:'f',pitch:1.35,rate:0.95,kid:1},
+  teenf:{n:'Teen girl',a:'13+',e:'👩‍🦱',g:'f',pitch:1.15,rate:1,kid:1},
+  woman:{n:'Woman',a:'Adult',e:'👩',g:'f',pitch:1,rate:1},
+  boy36:{n:'Boy',a:'3–6',e:'👦',g:'m',pitch:1.6,rate:0.9,kid:1},
+  boy712:{n:'Boy',a:'7–12',e:'👦',g:'m',pitch:1.35,rate:0.95,kid:1},
+  teenm:{n:'Teen boy',a:'13+',e:'🧑',g:'m',pitch:1.1,rate:1,kid:1},
+  man:{n:'Man',a:'Adult',e:'👨',g:'m',pitch:1,rate:1}};
+const FEM=/female|woman|girl|samantha|victoria|karen|moira|tessa|fiona|zira|susan|allison|ava|serena|kate|veena|nicky|joanna|salli|kimberly|ivy|libby|sonia|jenny|aria|ana\b|emma|olivia|natasha|catherine/i;
+const MAL=/\bmale|\bman\b|boy|daniel|alex\b|fred|tom\b|oliver|arthur|david|mark\b|george|rishi|aaron|guy\b|ryan|matthew|justin|joey|eric|lee\b|james|gordon/i;
+const genderOf=v=>FEM.test(v.name)?'f':MAL.test(v.name)?'m':'';
+function pickVoice(g){const m=voices.filter(v=>genderOf(v)===g);return(m.find(v=>v.localService&&/en.US/i.test(v.lang))||m.find(v=>v.localService)||m[0]||null)}
+const CVOICES=[['','Default'],['airy','Airy'],['buttery','Buttery'],['glassy','Glassy'],['rounded','Rounded']];
+let deviceWorks=null; /* null = unknown, learned on first use */
+const noVoice=()=>toast('No sound — check the volume and the silent switch');
+function deviceSpeak(t,onFail){
+  let failed=false;const fail=()=>{if(failed)return;failed=true;deviceWorks=false;onFail&&onFail()};
+  /* Native app (Android/iPad via Capacitor): WebViews have no Web Speech, so use the native TTS plugin */
+  const C=window.Capacitor,NT=C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.TextToSpeech;
+  if(NT){NT.stop().catch(()=>{});NT.speak({text:t,lang:'en-US',rate:S.settings.rate,pitch:Math.min(2,Math.max(0.5,S.settings.pitch||1)),volume:1,category:'playback'}).catch(fail);deviceWorks=true;return}
+  try{
+    if(!('speechSynthesis'in window))return fail();
+    const ss=speechSynthesis;if(ss.speaking||ss.pending)ss.cancel();
+    const u=new SpeechSynthesisUtterance(t);u.rate=S.settings.rate;u.pitch=Math.min(2,Math.max(0.5,S.settings.pitch||1));u.lang='en-US';
+    const v=voices.find(v=>v.voiceURI===S.settings.voice);if(v)u.voice=v;
+    let started=false;
+    u.onstart=()=>{started=true;deviceWorks=true};
+    u.onerror=e=>{if(!started&&!/interrupted|canceled/.test(e.error||''))fail()};
+    ss.speak(u);
+    setTimeout(()=>{if(!started&&!ss.speaking)fail()},1200);
+  }catch(e){fail()}
+}
+function claudeSpeak(t,onFail){
+  if(!tts)return onFail();
+  const o={rate:Math.min(1.5,Math.max(0.7,S.settings.rate))};if(S.settings.claudeVoice)o.voice=S.settings.claudeVoice;
+  tts.speak(t,o).catch(e=>{if(e&&e.code==='viewer_stopped')return;onFail()});
+}
+function speak(t){
+  if(!t)return;
+  const eng=S.settings.engine;
+  if(eng==='device')return deviceSpeak(t,()=>claudeSpeak(t,noVoice));
+  const kid=PROFILES[S.settings.profile]&&PROFILES[S.settings.profile].kid;
+  /* auto: child/teen profiles try the device voice first (it can change pitch); adults use the natural voice when there is one */
+  if(eng==='claude'||(eng==='auto'&&(deviceWorks===false||(tts&&!kid))))return claudeSpeak(t,()=>deviceSpeak(t,noVoice));
+  deviceSpeak(t,()=>claudeSpeak(t,noVoice));
+}
+const sentence=()=>strip.map(w=>w.say||w.label).join(' ');
+
+/* ---------- suggestions ---------- */
+function learnSentence(){
+  for(let i=0;i<strip.length-1;i++){const a=strip[i].label.toLowerCase(),b=strip[i+1].label;(S.learn[a]=S.learn[a]||{})[b]=(S.learn[a][b]||0)+1}
+  save();
+}
+function localSuggest(){
+  const last=strip.at(-1);if(!last)return[];
+  const m=S.learn[last.label.toLowerCase()]||{};
+  return Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,4).map(e=>e[0]);
+}
+function showSugg(words,ai){
+  const seen=new Set(),out=[];
+  for(const w of words){const k=String(w).toLowerCase();if(!seen.has(k)&&k){seen.add(k);out.push(String(w).slice(0,30))}}
+  $('#sugg').innerHTML=out.slice(0,5).map(w=>`<button class="chip${ai?' ai':''}" data-sugg="${esc(w)}">${esc(w)}</button>`).join('');
+}
+function suggest(){
+  const loc=localSuggest();showSugg(loc,false);
+  clearTimeout(aiTimer);if(aiCtl)aiCtl.abort();
+  if(!plus()||!S.settings.ai||!sample||!strip.length)return;
+  aiTimer=setTimeout(async()=>{
+    aiCtl=new AbortController();
+    const vocab=[...new Set(allBtns().filter(b=>!b.link).map(b=>b.label))].slice(0,250);
+    const prompt=`You help a nonspeaking autistic child who uses an AAC symbol board finish a short message. Message so far: ${JSON.stringify(strip.map(w=>w.label).join(' '))}. Choose the 4 most likely NEXT words, using ONLY words from this vocabulary: ${JSON.stringify(vocab)}. Prefer words that make a simple, complete request. Reply only with JSON: {"next":["w1","w2","w3","w4"]}`;
+    try{const r=await sample.json(prompt,{modelTier:'quick',signal:aiCtl.signal});
+      const nx=(r&&Array.isArray(r.next)?r.next:[]).filter(w=>vocab.some(v=>v.toLowerCase()===String(w).toLowerCase()));
+      showSugg([...nx,...loc],true);
+    }catch(e){if(e&&e.code==='not_granted'){S.settings.ai=false;save()}}
+  },350);
+}
+
+/* ---------- board actions ---------- */
+function addWord(b){strip.push({label:b.label,say:b.say,emoji:b.emoji,img:b.img,sym:b.sym});renderStrip();if(S.settings.speakOnTap)speak(b.say||b.label);suggest()}
+function go(k){if(S.boards[k]){cur=k;render();$('#main').scrollTop=0}}
+$('#grid').addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.home!==undefined)return go('core');
+  if(t.dataset.add!==undefined)return openEditor(null);
+  const bd_=S.boards[cur]||S.boards.core;let b=bd_.buttons.find(x=>x.id===t.dataset.id);
+  if(!b&&cur==='core'){b=S.quick.find(x=>x.id===t.dataset.id);if(b&&editing)return toast('Quick words stay fixed so they never move')}
+  if(!b)return;
+  if(editing)return openEditor(b);
+  if(b.link&&S.boards[b.link])return go(b.link);
+  addWord(b);
+});
+/* quick words always speak right away, even if "say each word" is off */
+$('#quick').addEventListener('click',e=>{
+  const t=e.target.closest('[data-q]');if(!t)return;const b=S.quick.find(x=>x.id===t.dataset.q);if(!b)return;
+  strip.push({label:b.label,say:b.say,emoji:b.emoji,sym:b.sym});renderStrip();speak(b.say||b.label);suggest();
+});
+$('#tabs').addEventListener('click',e=>{const t=e.target.closest('[data-tab]');if(t)go(t.dataset.tab)});
+$('#sugg').addEventListener('click',e=>{
+  const t=e.target.closest('[data-sugg]');if(!t)return;
+  const w=t.dataset.sugg,b=allBtns().find(x=>!x.link&&x.label.toLowerCase()===w.toLowerCase());
+  addWord(b||{label:w,emoji:''});
+});
+const sayAll=()=>{if(!strip.length)return;speak(sentence());learnSentence()};
+$('#strip').addEventListener('click',sayAll);$('#say').addEventListener('click',sayAll);
+$('#back').addEventListener('click',()=>{strip.pop();renderStrip();suggest()});
+$('#clr').addEventListener('click',()=>{strip=[];renderStrip();showSugg([],false)});
+$('#done').addEventListener('click',()=>{editing=false;render()});
+document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
+
+/* ---------- caregiver gate: hold gear, then PIN ---------- */
+const gear=$('#gear');let holdT=0;
+const holdStart=e=>{e.preventDefault();gear.classList.add('hold');holdT=setTimeout(()=>{gear.classList.remove('hold');openGate()},800)};
+const holdEnd=()=>{clearTimeout(holdT);gear.classList.remove('hold')};
+gear.addEventListener('pointerdown',holdStart);['pointerup','pointerleave','pointercancel'].forEach(ev=>gear.addEventListener(ev,holdEnd));
+gear.addEventListener('click',e=>{if(e.detail===0)openGate();else toast('Caregivers: press and hold')});
+gear.addEventListener('contextmenu',e=>e.preventDefault());
+function openGate(){if(!S.settings.pin)return openSettings();$('#pinIn').value='';$('#pinErr').textContent='';$('#dPin').showModal();$('#pinIn').focus()}
+$('#fPin').addEventListener('submit',e=>{
+  e.preventDefault();
+  if($('#pinIn').value===S.settings.pin){$('#dPin').close();openSettings()}else{$('#pinErr').textContent='That PIN doesn’t match.';$('#pinIn').value=''}
+});
+
+/* ---------- settings ---------- */
+function openSettings(){renderSettings();$('#dSet').showModal()}
+function renderSettings(){
+  const s=S.settings,cc=customCount();
+  const vOpts=voices.map(v=>`<option value="${esc(v.voiceURI)}"${v.voiceURI===s.voice?' selected':''}>${esc(v.name)}</option>`).join('');
+  $('#setBody').innerHTML=`
+  ${FREE_LAUNCH?'':`<div class="sec"><h3>Plan: ${plus()?'Plus <span class="badge">active</span>':'Free'}</h3>
+   <p class="hint">${plus()?'Unlimited customization and AI features are on.':`${cc} of ${FREE_CUSTOM} free custom buttons used.`}</p>
+   <div class="row">${plus()?'<button class="btn" data-a="plusOff">Turn off Plus (demo)</button>':'<button class="btn o" data-a="plus">See Plus — $10/month</button>'}</div></div>`}
+  <div class="sec"><h3>Customize</h3><div class="row"><button class="btn p" data-a="edit">Edit buttons on this board</button></div>
+   <div id="boards">${S.order.map(k=>`<div class="bl"><span>${esc(S.boards[k].emoji||'📁')} ${esc(S.boards[k].name)} <span class="hint">· ${S.boards[k].buttons.length} buttons</span></span>${k==='core'?'':`<button class="btn" data-a="open" data-k="${esc(k)}">Open</button><button class="btn d" data-a="delb" data-k="${esc(k)}">Delete</button>`}</div>`).join('')}</div>
+   <div class="row"><label>New board name<input type="text" id="nbName" maxlength="30" placeholder="Swimming"></label><button class="btn" data-a="newb">Add board</button></div>
+   ${sample?`<div class="row"><label>Build a board with AI${PB()}<input type="text" id="aiTopic" maxlength="80" placeholder="e.g. going to the dentist"></label><button class="btn o" data-a="aib" id="aibBtn">Build</button></div>
+   <p class="hint" id="aiMsg"></p>`:''}</div>
+  <div class="sec"><h3>Screen</h3>
+   <div class="row"><label>Theme<select data-s="theme"><option value="auto"${s.theme==='auto'?' selected':''}>Automatic (match the tablet)</option><option value="light"${s.theme==='light'?' selected':''}>Light</option><option value="dark"${s.theme==='dark'?' selected':''}>Dark</option></select></label></div>
+   ${isNative()?`<div class="row"><label>Orientation<select data-s="orient"><option value="default"${s.orient==='default'?' selected':''}>Landscape on tablets, rotate on phones</option><option value="landscape"${s.orient==='landscape'?' selected':''}>Always landscape</option><option value="portrait"${s.orient==='portrait'?' selected':''}>Always portrait</option><option value="rotate"${s.orient==='rotate'?' selected':''}>Rotate freely</option></select></label></div>`:'<p class="hint">Locking orientation works in the Android app.</p>'}
+   <div class="row"><input type="checkbox" id="af" data-s="autoFit"${s.autoFit?' checked':''}><label for="af">Fit buttons to the screen automatically (recommended)</label></div>
+   ${s.autoFit?'':`<div class="row"><span>Buttons per row, upright</span><input type="range" min="3" max="8" step="1" value="${s.cols}" data-s="cols"><b id="colsV">${s.cols}</b></div>
+   <div class="row"><span>Buttons per row, sideways</span><input type="range" min="4" max="10" step="1" value="${s.colsLand}" data-s="colsLand"><b id="colsLandV">${s.colsLand}</b></div>`}</div>
+  <div class="sec"><h3>Keep my child in the app</h3>
+   ${kiosk()?`<p class="hint">Pinning stops the home and back buttons from leaving SparkAAC. Android asks you to confirm.</p>
+   <div class="row"><button class="btn p" data-a="pinOn" id="pinBtn">Pin SparkAAC now</button><button class="btn" data-a="pinOff">Unpin</button></div>
+   <div class="row"><input type="checkbox" id="ap" data-s="autoPin"${s.autoPin?' checked':''}><label for="ap">Pin automatically when SparkAAC opens</label></div>
+   <p class="hint">Important: on the tablet, open Settings → Security → App pinning and turn on “Ask for PIN before unpinning”. Otherwise anyone can unpin by holding Back and Recents.</p>`
+   :'<p class="hint">In the Android app you can pin SparkAAC from here. On iPad, use Guided Access: Settings → Accessibility → Guided Access, then triple-click the side or home button inside SparkAAC.</p>'}</div>
+  <div class="sec"><h3>Board</h3>
+   <div class="row"><input type="checkbox" id="sq" data-s="showQuick"${s.showQuick?' checked':''}><label for="sq">Show quick words on every board (yes, no, help, more, stop…)</label></div>
+   <div class="row"><input type="checkbox" id="sot" data-s="speakOnTap"${s.speakOnTap?' checked':''}><label for="sot">Say each word when tapped</label></div>
+   ${sample?`<div class="row"><input type="checkbox" id="aio" data-s="ai"${s.ai?' checked':''}><label for="aio">AI next-word suggestions${PB()}</label></div>`:''}</div>
+  <div class="sec"><h3>Voice</h3>
+   <p class="hint">Pick a voice that fits your child. Tap one to hear it.</p>
+   <div class="profs">${Object.entries(PROFILES).map(([k,p])=>`<button class="pf" data-a="prof" data-p="${k}" aria-pressed="${s.profile===k}"><span class="s" aria-hidden="true">${p.e}</span><b>${p.n}</b><span>${p.a}</span></button>`).join('')}</div>
+   ${PROFILES[s.profile]&&PROFILES[s.profile].kid?'<p class="hint">Child and teen voices use the tablet’s own voice, raised in pitch. If you hear nothing, choose Natural voice below (adult-sounding).</p>':''}
+   <div class="row"><span>Pitch</span><input type="range" min="0.6" max="2" step="0.05" value="${s.pitch}" data-s="pitch"></div>
+   <div class="row"><label>Voice<select data-s="engine"><option value="auto"${s.engine==='auto'?' selected':''}>Automatic (recommended)</option><option value="claude"${s.engine==='claude'?' selected':''}>Natural voice (needs internet)</option><option value="device"${s.engine==='device'?' selected':''}>Device voice (works offline)</option></select></label></div>
+   ${tts?`<div class="row"><label>Natural voice style<select data-s="claudeVoice">${CVOICES.map(([v,n])=>`<option value="${v}"${s.claudeVoice===v?' selected':''}>${n}</option>`).join('')}</select></label></div>`:''}
+   ${voices.length?`<div class="row"><label>Device voice<select data-s="voice"><option value="">Default</option>${vOpts}</select></label></div>`:''}
+   <div class="row"><span>Speed</span><input type="range" min="0.6" max="1.5" step="0.05" value="${s.rate}" data-s="rate"><button class="btn" data-a="test">Test</button></div></div>
+  <div class="sec"><h3>Caregiver lock</h3><p class="hint">${s.pin?'Settings are locked with a PIN.':'No PIN yet — anyone who holds the gear can change things.'}</p>
+   <div class="row"><label>${s.pin?'New PIN':'Set a PIN'} (4–8 digits)<input type="password" inputmode="numeric" id="newPin" maxlength="8"></label><button class="btn p" data-a="pin">Save PIN</button>${s.pin?'<button class="btn" data-a="nopin">Remove</button>':''}</div></div>
+  <div class="sec"><h3>About</h3><p class="hint">SparkAAC. Symbols: <a href="https://mulberrysymbols.org">Mulberry Symbols</a> © Steve Lee and <a href="https://openmoji.org">OpenMoji</a>, both licensed CC BY-SA 4.0. Font: Atkinson Hyperlegible (SIL Open Font License).</p><p class="hint">SparkAAC keeps everything on this device. It has no ads, no accounts and no tracking. <a href="${PRIVACY_URL}">Privacy policy</a></p></div>
+  <div class="sec"><h3>Backup</h3><p class="hint">Everything is saved on this device only. Copy a backup and keep it somewhere safe; paste it here to restore.</p>
+   <div class="row"><button class="btn" data-a="copy">Copy backup</button></div>
+   <textarea id="restoreTx" placeholder="Paste a backup here"></textarea><div class="row"><button class="btn" data-a="restore">Restore</button><button class="btn d" data-a="reset" id="resetBtn">Reset to starter board</button></div></div>`;
+}
+const needPlus=why=>{$('#plusWhy').textContent=why||'';$('#dPlus').showModal()};
+$('#plusOn').addEventListener('click',()=>{S.plan='plus';save();$('#dPlus').close();if($('#dSet').open)renderSettings();toast('Plus is on');suggest()});
+$('#setBody').addEventListener('input',e=>{
+  const k=e.target.dataset.s;if(!k)return;
+  const v=e.target.type==='checkbox'?e.target.checked:e.target.type==='range'?+e.target.value:e.target.value;
+  S.settings[k]=v;if(k==='cols'){$('#colsV').textContent=v;render()}if(k==='colsLand'){$('#colsLandV').textContent=v;render()}
+  if(k==='autoFit'){fitCols=0;render();renderSettings()}
+  if(k==='showQuick'){fitCols=0;render()}if(k==='theme'||k==='orient')applyScreen();save();
+});
+$('#setBody').addEventListener('click',async e=>{
+  const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a,s=S.settings;
+  if(a==='plus')needPlus('');
+  else if(a==='plusOff'){S.plan='free';save();renderSettings();showSugg(localSuggest(),false)}
+  else if(a==='edit'){editing=true;$('#dSet').close();render()}
+  else if(a==='open'){go(t.dataset.k);$('#dSet').close()}
+  else if(a==='delb'){const k=t.dataset.k;if(t.dataset.sure){delete S.boards[k];S.order=S.order.filter(x=>x!==k);for(const b of Object.values(S.boards))b.buttons=b.buttons.filter(x=>x.link!==k);if(cur===k)cur='core';save();render();renderSettings()}else{t.dataset.sure=1;t.textContent='Tap again to delete'}}
+  else if(a==='newb'){if(!plus())return needPlus('Making your own boards is part of Plus.');const n=$('#nbName').value.trim();if(!n)return toast('Give the board a name');addBoard(n,'📁',[]);renderSettings();toast('Board added to Home')}
+  else if(a==='aib'){if(!plus())return needPlus('The AI board builder is part of Plus.');buildAI()}
+  else if(a==='test')speak('I want more bubbles please');
+  else if(a==='pinOn'){$('#dSet').close();pinApp(true)}
+  else if(a==='pinOff'){pinApp(false).then(ok=>{if(ok)toast('SparkAAC is unpinned')})}
+  else if(a==='prof'){const p=PROFILES[t.dataset.p];if(!p)return;const v=pickVoice(p.g);Object.assign(s,{profile:t.dataset.p,pitch:p.pitch,rate:p.rate,voice:v?v.voiceURI:s.voice});save();renderSettings();speak('Hi! I want to play.')}
+  else if(a==='pin'){const p=$('#newPin').value;if(!/^\d{4,8}$/.test(p))return toast('Use 4 to 8 digits');s.pin=p;save();renderSettings();toast('PIN saved')}
+  else if(a==='nopin'){s.pin='';save();renderSettings()}
+  else if(a==='copy'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('Backup copied')}catch(err){$('#restoreTx').value=JSON.stringify(S);$('#restoreTx').select();toast('Select all and copy the text below')}}
+  else if(a==='restore'){try{const d=JSON.parse($('#restoreTx').value);if(!d.boards||!d.boards.core)throw 0;S=d;S.settings={...seed().settings,...S.settings};S.learn=S.learn||{};S.order=(S.order||Object.keys(S.boards)).filter(k=>S.boards[k]);cur='core';save();render();renderSettings();toast('Restored')}catch(err){toast('That backup couldn’t be read')}}
+  else if(a==='reset'){if(t.dataset.sure){const pin=s.pin,plan=S.plan;S=seed();S.settings.pin=pin;S.plan=plan;cur='core';strip=[];save();render();renderStrip();renderSettings();toast('Starter board restored')}else{t.dataset.sure=1;t.textContent='Tap again — this erases custom buttons'}}
+});
+function addBoard(name,emoji,buttons){
+  let k='b'+uid();S.boards[k]={name,emoji,sym:symFor(name,emoji),buttons};S.order.push(k);
+  S.boards.core.buttons.push({...F(name,emoji,k),custom:true});save();render();return k;
+}
+async function buildAI(){
+  const topic=$('#aiTopic').value.trim(),msg=$('#aiMsg'),btn=$('#aibBtn');
+  if(!topic)return toast('Type a topic first');if(!sample){msg.textContent='AI isn’t available in this view.';return}
+  btn.disabled=true;msg.textContent='Building your board…';
+  const prompt=`Create an AAC (augmentative communication) board for a nonspeaking autistic child about: ${JSON.stringify(topic)}. Give 12 to 16 buttons a child would actually need in that situation: key things, actions, feelings and requests (like "break", "all done", "help"). Each label is 1-3 simple words. Each has one emoji and a Fitzgerald key category: pron (people), verb (actions), desc (describing/feelings), noun (things/places), social (yes/no/please/all done), quest (questions). Reply only with JSON: {"name":"short board name","emoji":"one emoji","buttons":[{"label":"","emoji":"","cat":""}]}`;
+  try{
+    const r=await sample.json(prompt,{modelTier:'default'});
+    const bs=(r&&Array.isArray(r.buttons)?r.buttons:[]).slice(0,24).map(x=>({...B(String(x.label||'').slice(0,40),String(x.emoji||'').slice(0,8),CATS.includes(x.cat)&&x.cat!=='folder'?x.cat:'misc'),custom:true})).filter(b=>b.label);
+    if(!bs.length)throw{message:'empty'};
+    const k=addBoard(String(r.name||topic).slice(0,30),String(r.emoji||'✨').slice(0,8),bs);
+    $('#dSet').close();go(k);toast('Board ready — check every button before she uses it');
+  }catch(e){msg.textContent=e&&e.code==='rate_limited'?'Too many requests — try again in a minute.':e&&e.code==='not_granted'?'AI was turned off for this page.':'Couldn’t build that board. Try a different topic.'}
+  finally{btn.disabled=false}
+}
+
+/* ---------- button editor ---------- */
+function openEditor(b){
+  if(!b&&!plus()&&customCount()>=FREE_CUSTOM)return needPlus(`You’ve used all ${FREE_CUSTOM} free custom buttons.`);
+  editId=b?b.id:null;editPhoto=b?b.img:undefined;editSym=b?b.sym:undefined;$('#edFind').value='';$('#edRes').innerHTML='';loadLib();
+  $('#edTitle').textContent=b?'Edit button':'New button';
+  $('#edLabel').value=b?b.label:'';$('#edSay').value=b&&b.say||'';$('#edEmoji').value=b?b.emoji||'':'';
+  $('#edCat').value=b?(CATS.includes(b.cat)?b.cat:'misc'):'noun';
+  $('#edLink').innerHTML='<option value="">— No, it speaks —</option>'+S.order.filter(k=>k!==cur).map(k=>`<option value="${esc(k)}"${b&&b.link===k?' selected':''}>${esc(S.boards[k].name)}</option>`).join('');
+  $('#edDel').style.display=b?'':'none';
+  preview();$('#dEdit').showModal();
+}
+function preview(){
+  const p=$('#edPrev'),c=$('#edCat').value;
+  p.style.setProperty('--c',c==='folder'?'var(--folder)':`var(--${c})`);
+  p.innerHTML=sym({img:editPhoto,sym:editSym,emoji:$('#edEmoji').value||'⬜'});
+}
+$('#edCat').addEventListener('input',preview);
+$('#edEmoji').addEventListener('input',()=>{const e=$('#edEmoji').value.trim();editSym=e?emojiSym(e):undefined;preview()});
+/* symbol library search (bundled index of Mulberry + OpenMoji) */
+async function loadLib(){
+  if(symLib||symLibTried)return;symLibTried=true;
+  try{const r=await fetch('symbols/index.json');if(!r.ok)throw 0;symLib=await r.json();$('#edLib').textContent=''}
+  catch(e){$('#edLib').textContent='The full symbol library comes with the installed app.'}
+}
+function findSyms(q){
+  q=q.trim().toLowerCase();if(!q||!symLib)return[];
+  const a=[],b=[],c=[];
+  for(const s of symLib){const n=s[1].toLowerCase();if(n===q||n.startsWith(q+' '))a.push(s);else if(n.includes(q))b.push(s);else if(s[2].includes(q))c.push(s);if(a.length>48)break}
+  return[...a,...b,...c].slice(0,48);
+}
+let findT=0;
+$('#edFind').addEventListener('input',()=>{clearTimeout(findT);findT=setTimeout(()=>{
+  const res=findSyms($('#edFind').value);
+  $('#edRes').innerHTML=res.map(s=>safeSym(s[0])?`<button type="button" data-sym="${esc(s[0])}" aria-pressed="${s[0]===editSym}"><img src="symbols/${s[0]}.svg" alt="" loading="lazy">${esc(s[1])}</button>`:'').join('')||($('#edFind').value.trim()&&symLib?'<p class="hint">No symbols found. Try a simpler word.</p>':'');
+},150)});
+$('#edRes').addEventListener('click',e=>{const t=e.target.closest('[data-sym]');if(!t)return;editSym=t.dataset.sym;editPhoto=undefined;
+  if(!$('#edLabel').value.trim())$('#edLabel').value=t.textContent.trim();
+  $('#edRes').querySelectorAll('[data-sym]').forEach(x=>x.setAttribute('aria-pressed',x===t));preview()});
+$('#edPhotoBtn').addEventListener('click',()=>$('#edFile').click());
+$('#edPhotoRm').addEventListener('click',()=>{editPhoto=undefined;preview()});
+$('#edFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const url=URL.createObjectURL(f),img=new Image();
+    await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=url});
+    const n=192,c=document.createElement('canvas');c.width=c.height=n;
+    const m=Math.min(img.width,img.height);c.getContext('2d').drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,n,n);
+    editPhoto=c.toDataURL('image/jpeg',0.8);URL.revokeObjectURL(url);preview();
+  }catch(err){toast('That photo couldn’t be opened')}
+});
+$('#edSave').addEventListener('click',()=>{
+  const label=$('#edLabel').value.trim();if(!label)return toast('Add a word for the button');
+  const bd=S.boards[cur];const cat=$('#edCat').value,link=$('#edLink').value||undefined;
+  const data={label,say:$('#edSay').value.trim()||undefined,emoji:$('#edEmoji').value.trim(),sym:editPhoto?undefined:editSym,img:editPhoto,cat:link?'folder':cat==='folder'?'misc':cat,link,custom:true};
+  if(editId){const b=bd.buttons.find(x=>x.id===editId);if(b&&!b.custom&&!plus()&&customCount()>=FREE_CUSTOM){$('#dEdit').close();return needPlus(`You’ve used all ${FREE_CUSTOM} free custom buttons.`)}Object.assign(b,data)}
+  else bd.buttons.push({id:uid(),...data});
+  if(save()){$('#dEdit').close();render()}
+});
+$('#edDel').addEventListener('click',e=>{
+  const t=e.currentTarget;if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Tap again to delete';return}
+  delete t.dataset.sure;t.textContent='Delete button';
+  const bd=S.boards[cur];bd.buttons=bd.buttons.filter(x=>x.id!==editId);save();$('#dEdit').close();render();
+});
+$('#dEdit').addEventListener('close',()=>{const d=$('#edDel');delete d.dataset.sure;d.textContent='Delete button'});
+
+/* ---------- Claude capabilities (optional) ---------- */
+applyScreen();render();renderStrip();
+if(S.settings.autoPin)setTimeout(()=>pinApp(true),600);
+if(window.claude&&window.claude.use){
+  claude.use('sample').then(x=>{sample=x}).catch(()=>{});
+  claude.use('tts').then(x=>{tts=x}).catch(()=>{});
+}
+}
+</script>
+<script>
+/* Offline support when hosted as a web app (not needed inside the native app) */
+try{if('serviceWorker'in navigator&&location.protocol==='https:'&&!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+</script>
+</body>
+</html>
