@@ -32,11 +32,11 @@ nav button{border:0;background:none;padding:8px 12px;border-radius:8px;color:var
 nav button[aria-current=true]{color:var(--ink);background:var(--fill)}
 .names{display:flex;gap:8px;align-items:center;color:var(--soft);font-size:13px}.names input{width:18px;height:18px;accent-color:var(--acc)}
 .sample{font-size:13px;color:var(--soft);padding:8px max(4vw,16px) 0;max-width:1240px;margin:0 auto}
-@media(max-width:640px){nav{order:3;flex-basis:100%}nav button{flex:1;padding:8px 4px}}
+@media(max-width:640px){nav{order:3;flex-basis:100%}nav button{flex:1;padding:8px 2px;font-size:14px}}
 </style>
 <header>
   <span class="brand">SparkTrack</span>
-  <nav id="nav"><button data-v="rec" aria-current="true">Record</button><button data-v="prog">Progress</button><button data-v="rep">Reports</button><button data-v="set">Setup</button></nav>
+  <nav id="nav"><button data-v="rec" aria-current="true">Record</button><button data-v="sheets">Sheets</button><button data-v="prog">Progress</button><button data-v="rep">Reports</button><button data-v="set">Setup</button></nav>
   <label class="names"><input type="checkbox" id="showNames"> Show names</label>
 </header>
 <p class="sample" id="sample">Sample classroom with made-up goals and data. Set up your own students in Setup.</p>
@@ -115,6 +115,22 @@ textarea{min-height:90px;line-height:1.45}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 </style>
+<style>
+.review{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:24px;align-items:start;margin-top:14px}
+@media(max-width:760px){.review{grid-template-columns:minmax(0,1fr)}}
+.review img{width:100%;border:1px solid var(--line);border-radius:8px;position:sticky;top:78px}
+@media(max-width:760px){.review img{position:static;max-height:320px;object-fit:contain}}
+.rv{border-top:1px solid var(--line);padding:12px 0}
+.rv h3{margin:0 0 6px;font-size:14px;font-weight:600}
+.rline{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px;align-items:center;padding:3px 0}
+.rline .lb{color:var(--soft);font-size:13px;font-variant-numeric:tabular-nums}
+.rline .tx{font-size:13px}
+.rline.unsure .lb{color:var(--x);font-weight:600}
+.seg button.none[aria-pressed=true]{background:var(--fill);border-color:var(--soft)}
+@media(max-width:560px){.rline{grid-template-columns:36px minmax(0,1fr)}.rline .seg{grid-column:1/-1;justify-content:flex-start}}
+.busy{display:flex;gap:10px;align-items:center;color:var(--soft);font-size:14px;margin:12px 0}
+.spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+</style>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -166,7 +182,7 @@ function seed(){
 }
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!Array.isArray(S.students))S=seed();
-let view='rec',kidId=S.students[0]?.id,open=null,showNames=false,downloads=null;
+let skipMastered=true,view='rec',kidId=S.students[0]?.id,open=null,showNames=false,downloads=null,sampleFn=null,canImg=false,pending=null,reading=false,sheetDate=today(),sheetWho='all';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Couldn’t save on this device')}};
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2400)}
 const kid=()=>S.students.find(k=>k.id===kidId)||S.students[0];
@@ -183,6 +199,8 @@ function status(o){const s=done(o);if(mastered(o))return['Mastered','ok'];if(s.l
   const l=avg(s.slice(-3)),f=avg(s.slice(-6,-3).length?s.slice(-6,-3):s.slice(0,3));
   return l>=o.target-10?['Close to criterion','']:l>f+4?['Improving','']:l<f-4?['Needs attention','']:['Steady',''];}
 const rule=o=>`${o.target}% ${o.measure==='task'?'of steps independent':'independent'} · ${o.x} of ${o.y} sessions`;
+const sessFor=(o,d)=>{let s=o.sessions.find(x=>x.d===d);if(!s){s={d,t:o.measure==='task'?o.steps.map(()=>null):[]};o.sessions.push(s)}if(o.measure==='task')while(s.t.length<o.steps.length)s.t.push(null);return s};
+const lines=o=>o.measure==='task'?o.steps.length:(o.n||10);
 const todayS=o=>{let s=o.sessions.find(x=>x.d===today());if(!s){s={d:today(),t:o.measure==='task'?o.steps.map(()=>null):[]};o.sessions.push(s)}
   if(o.measure==='task')while(s.t.length<o.steps.length)s.t.push(null);return s};
 function spark(o){const s=done(o).slice(-10);if(s.length<2)return'<svg></svg>';
@@ -194,7 +212,7 @@ function render(){
   document.querySelectorAll('#nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===view));
   $('#sample').style.display=S.sample?'':'none';
   if(!S.students.length&&view!=='set'){$('#main').innerHTML='<p class="meta">No students yet. Add them in Setup.</p>';return}
-  ({rec:renderRec,prog:renderProg,rep:renderRep,set:renderSet})[view]();
+  ({rec:renderRec,sheets:renderSheets,prog:renderProg,rep:renderRep,set:renderSet})[view]();
 }
 const kidList=extra=>`<div class="kids" aria-label="Students">${S.students.map(k=>`<button class="kid" data-k="${esc(k.id)}" aria-pressed="${k.id===kid().id}">${esc(label(k))}<small>${extra(k)}</small></button>`).join('')}</div>`;
 function byArea(k,fn){let h='',last='';for(const g of k.goals){if(g.area!==last){h+=`<h2 class="area">${esc(g.area)}</h2>`;last=g.area}
@@ -289,13 +307,97 @@ async function makePdf(){
   catch(e){toast('The download was cancelled or blocked')}
 }
 
+/* ---------- paper sheets ---------- */
+function renderSheets(){
+  const opts=`<option value="all"${sheetWho==='all'?' selected':''}>All students</option>`+S.students.map(k=>`<option value="${esc(k.id)}"${sheetWho===k.id?' selected':''}>Student ${esc(k.code)}</option>`).join('');
+  $('#main').innerHTML=`<div class="card"><h3>1 · Print data sheets</h3><p class="meta">One sheet per student per day. Staff circle one code for each trial or step. Sheets show student codes only, never names.</p>
+  <div class="row"><label class="f">Students<select id="shWho">${opts}</select></label><label class="f">Date<input type="date" id="shDate" value="${esc(sheetDate)}"></label><button class="btn p" id="shPdf">Download sheets PDF</button></div><label class="names" style="font-size:14px"><input type="checkbox" id="shSkip"${skipMastered?' checked':''}> Leave mastered objectives off the sheet</label></div>
+  <div class="card"><h3>2 · Read a filled sheet</h3>
+  ${canImg?`<p class="meta">Photograph the whole page, flat and in good light. AI reads the circled codes; you check them before anything is saved. The photo is sent to Claude to be read and isn’t stored by SparkTrack.</p>
+  <div class="row"><label class="btn p" style="cursor:pointer">Take or choose photo<input type="file" id="shPhoto" accept="image/*" capture="environment" hidden></label></div>`
+  :`<p class="meta">Reading photos uses AI and works in the Claude version of SparkTrack. You can still print sheets and enter the data under Record.</p>`}
+  ${reading?'<div class="busy"><span class="spin"></span>Reading the sheet… this can take up to a minute.</div>':''}
+  ${pending?reviewHtml():''}</div>`;
+}
+function reviewHtml(){
+  const k=S.students.find(x=>x.id===pending.kidId);
+  return`<div class="review"><img src="${esc(pending.url)}" alt="Photo of the data sheet"><div>
+  <div class="row"><label class="f">Student<select id="rvKid">${S.students.map(s=>`<option value="${esc(s.id)}"${s.id===pending.kidId?' selected':''}>Student ${esc(s.code)}</option>`).join('')}</select></label><label class="f">Date<input type="date" id="rvDate" value="${esc(pending.date)}"></label></div>
+  ${pending.note?`<p class="meta">${esc(pending.note)}</p>`:''}
+  <p class="meta">${pending.unsure.size?`Check the ${pending.unsure.size} line${pending.unsure.size>1?'s':''} marked in red. `:''}Tap a code to change it; tap it again to clear.</p>
+  ${pending.items.map((it,ii)=>{const o=it.o;return`<div class="rv"><h3>${esc(o.num)} ${esc(o.text)}</h3>${it.marks.map((m,i)=>{const key=`${o.num}:${i}`;return`<div class="rline${pending.unsure.has(key)?' unsure':''}"><span class="lb">${o.measure==='task'?i+1:'T'+(i+1)}</span><span class="tx">${o.measure==='task'?esc(o.steps[i]||''):''}</span><div class="seg">${CODES.map(c=>`<button data-rv="${ii}:${i}" data-c="${c}" class="${cls(c)}" aria-pressed="${m===c}" title="${codeName(c)}">${c==='I'?'✓':c==='X'?'✗':c}</button>`).join('')}</div></div>`}).join('')}</div>`}).join('')}
+  <div class="row"><button class="btn p" id="rvSave">Save to Student ${esc(k?k.code:'')} · ${esc(fmt(pending.date))}</button><button class="btn" id="rvDiscard">Discard</button></div></div></div>`;
+}
+async function sheetsPdf(){
+  const J=window.jspdf&&window.jspdf.jsPDF;if(!J){toast('The PDF tool didn’t load. Check the internet connection.');return}
+  const kids=sheetWho==='all'?S.students:S.students.filter(k=>k.id===sheetWho);if(!kids.length)return toast('No students to print');
+  const doc=new J({unit:'pt',format:'letter'}),W=612,M=40,CW=W-2*M,codes=['I','G','V','M','PP','FP','X'],cx=W-M-7*30;let y=M,page=0,first=true;
+  const header=(k,cont)=>{doc.setFont('helvetica','bold');doc.setFontSize(16);doc.setTextColor(22,24,28);doc.text(`Student ${k.code}`,M,y+16);
+    doc.setFont('helvetica','normal');doc.setFontSize(11);doc.text(`Date: ${sheetDate}`,M+150,y+16);doc.setFontSize(8);doc.setTextColor(120,120,120);
+    doc.text(`SparkTrack data sheet${cont?' (continued)':''} · sheet ${k.code}-${sheetDate}`,W-M,y+16,{align:'right'});y+=26;
+    doc.setFontSize(8.5);doc.setTextColor(90,90,90);doc.text('Circle ONE code per line:  I independent · G gestural · V verbal · M model · PP partial physical · FP full physical · X incorrect / not done',M,y+8);
+    y+=16;doc.setDrawColor(200,200,200);doc.setLineWidth(.6);doc.line(M,y,W-M,y);y+=8};
+  const newPage=(k)=>{if(!first)doc.addPage();first=false;y=M;header(k,false)};
+  const need=(h,k)=>{if(y+h>792-M){doc.addPage();y=M;header(k,true)}};
+  const codeRow=(yy,lab)=>{doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(120,120,120);doc.text(lab,cx-6,yy,{align:'right'});doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(22,24,28);codes.forEach((c,i)=>doc.text(c,cx+i*30+15,yy,{align:'center'}))};
+  for(const k of kids){newPage(k);
+    for(const g of k.goals)for(const o of g.objectives){
+      if(skipMastered&&mastered(o))continue;
+      const n=lines(o),rowH=17;need(34+Math.min(n,4)*rowH,k);
+      doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(22,24,28);
+      const title=doc.splitTextToSize(`${o.num}  ${o.text}`,CW-90);doc.text(title,M,y+10);
+      doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120,120,120);doc.text(`${o.measure==='task'?'Task analysis':'Trials'} · criterion ${o.target}%`,W-M,y+10,{align:'right'});
+      y+=title.length*12+6;
+      for(let i=0;i<n;i++){need(rowH,k);
+        if(i%2===0){doc.setFillColor(246,247,248);doc.rect(M,y,CW,rowH,'F')}
+        doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(110,110,110);doc.text(o.measure==='task'?String(i+1):`T${i+1}`,M+6,y+12);
+        if(o.measure==='task'){doc.setTextColor(22,24,28);doc.text(doc.splitTextToSize(o.steps[i]||'',cx-M-70)[0]||'',M+30,y+12)}
+        codeRow(y+12,`${o.num} ${o.measure==='task'?'step '+(i+1):'T'+(i+1)}`);y+=rowH}
+      y+=10}
+    doc.setFontSize(7.5);doc.setTextColor(140,140,140);need(14,k);doc.text('Staff initials: ________     Notes: ______________________________________________',M,y+10);y+=16}
+  const fn=`SparkTrack sheets ${sheetDate}.pdf`;
+  try{if(downloads){await downloads.save({filename:fn,data:doc.output('blob')});toast('Sheets ready')}else doc.save(fn)}catch(e){toast('The download was cancelled or blocked')}
+}
+async function shrink(file){const url=URL.createObjectURL(file),img=new Image();await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=url});
+  const s=Math.min(1,1800/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);return await new Promise(r=>c.toBlob(r,'image/jpeg',.88))}
+async function readSheet(file){
+  if(!sampleFn)return;reading=true;pending=null;renderSheets();
+  try{
+    const blob=await shrink(file);
+    const roster=S.students.map(k=>`Student ${k.code}: `+allObj(k).map(({o})=>`${o.num} (${o.measure==='task'?'task analysis':'trials'}, ${lines(o)} lines)`).join('; ')).join('\n');
+    const prompt=`This photo shows a printed SparkTrack paper data sheet for a special-education classroom. The header shows "Student <code>" and "Date: YYYY-MM-DD". Each objective (numbered like 1.1, 3.2) has numbered lines (T1, T2… for trials, or 1, 2… for task steps). Every line ends with its own small label (e.g. "1.1 T3" or "3.1 step 2") followed by the printed codes I G V M PP FP X; use that label to tell which line a mark belongs to, since the photo may be tilted; a staff member circled, ticked, underlined or highlighted ONE code per line, or left the line blank.
+Students and objectives that may appear:
+${roster}
+Read every line visible in the photo. Reply with only JSON in this shape:
+{"student":"A","date":"YYYY-MM-DD or null","objectives":[{"num":"1.1","marks":["I","V",null,"X"]}],"uncertain":[{"num":"1.1","line":4}],"note":"one short sentence if something was hard to read, else empty"}
+Rules: one array entry per printed line, in order (null when nothing is marked); codes must be exactly one of I, G, V, M, PP, FP, X; if two codes look marked or a mark is faint, give your best reading and add that line (1-based) to "uncertain"; skip objectives not in the photo; never invent lines.`;
+    const r=await sampleFn.json(prompt,{images:[blob],modelTier:'complex',cache:false});
+    const k=S.students.find(x=>x.code===String(r&&r.student||'').trim().toUpperCase())||kid();
+    const items=[];const unsure=new Set();
+    for(const e of (r&&Array.isArray(r.objectives)?r.objectives:[])){const o=allObj(k).find(x=>x.o.num===String(e.num))?.o;if(!o)continue;
+      const n=lines(o),m=(Array.isArray(e.marks)?e.marks:[]).slice(0,n).map(c=>CODES.includes(String(c).toUpperCase())?String(c).toUpperCase():null);while(m.length<n)m.push(null);items.push({o,marks:m})}
+    for(const u of (r&&Array.isArray(r.uncertain)?r.uncertain:[]))unsure.add(`${u.num}:${(+u.line||1)-1}`);
+    if(!items.length)throw{code:'nothing'};
+    const d=/^\d{4}-\d{2}-\d{2}$/.test(String(r.date))?r.date:sheetDate;
+    pending={kidId:k.id,date:d,url:URL.createObjectURL(blob),items,unsure,note:String(r.note||'').slice(0,200)};
+  }catch(e){toast(e&&e.code==='nothing'?'No SparkTrack lines found. Try a flatter, closer photo.':e&&e.code==='not_granted'?'AI reading wasn’t allowed':e&&e.code==='rate_limited'?'Too many requests. Try again in a minute.':e&&e.code==='image_rejected'?'That photo couldn’t be used. Try another.':'Couldn’t read that photo. Try again.')}
+  reading=false;renderSheets();
+}
+function savePending(){
+  const k=S.students.find(x=>x.id===pending.kidId);let n=0;
+  for(const it of pending.items){const o=allObj(k).find(x=>x.o.num===it.o.num)?.o;if(!o)continue;const s=sessFor(o,pending.date);
+    if(o.measure==='task')it.marks.forEach((m,i)=>{if(m){s.t[i]=m;n++}});else{const add=it.marks.filter(Boolean);s.t.push(...add);n+=add.length}}
+  S.sample=false;save();URL.revokeObjectURL(pending.url);toast(`Saved ${n} marks for Student ${k.code} · ${fmt(pending.date)}`);pending=null;renderSheets();
+}
+
 /* ---------- setup ---------- */
 function renderSet(){
   $('#main').innerHTML=`${S.students.map(k=>`<div class="card" data-sk="${esc(k.id)}"><div class="row"><h3 style="flex:1 1 120px">Student ${esc(k.code)}</h3><label class="f">Private name, stays on this device<input type="text" data-f="name" value="${esc(k.name)}" maxlength="30" autocomplete="off"></label><button class="btn d" data-a="delKid">Remove</button></div>
   ${k.goals.map(g=>`<div data-sg="${esc(g.id)}" style="margin:14px 0;padding-top:12px;border-top:1px solid var(--line)"><div class="row"><label class="f" style="flex:0 1 80px">Goal #<input type="text" data-f="gnum" value="${esc(g.num)}" maxlength="6"></label><label class="f">Area<input type="text" data-f="area" value="${esc(g.area)}" maxlength="60"></label><button class="btn d" data-a="delGoal">Remove goal</button></div>
   <label class="f">Annual goal<textarea data-f="gtext" maxlength="400">${esc(g.text)}</textarea></label>
   ${g.objectives.map(o=>`<div data-so="${esc(o.id)}" style="margin:12px 0 0 16px"><div class="row"><label class="f" style="flex:0 1 80px">#<input type="text" data-f="onum" value="${esc(o.num)}" maxlength="8"></label><label class="f" style="flex:3 1 260px">Objective<input type="text" data-f="otext" value="${esc(o.text)}" maxlength="300"></label></div>
-  <div class="row"><label class="f" style="flex:0 1 110px">Criterion %<input type="number" data-f="target" value="${o.target}" min="10" max="100"></label><label class="f" style="flex:0 1 150px">Data type<select data-f="measure"><option value="trials"${o.measure==='trials'?' selected':''}>Trials</option><option value="task"${o.measure==='task'?' selected':''}>Task analysis</option></select></label><label class="f" style="flex:0 1 100px">Sessions met<input type="number" data-f="x" value="${o.x}" min="1" max="10"></label><label class="f" style="flex:0 1 90px">Out of<input type="number" data-f="y" value="${o.y}" min="1" max="10"></label><button class="btn d" data-a="delObj">Remove</button></div>
+  <div class="row"><label class="f" style="flex:0 1 110px">Criterion %<input type="number" data-f="target" value="${o.target}" min="10" max="100"></label><label class="f" style="flex:0 1 150px">Data type<select data-f="measure"><option value="trials"${o.measure==='trials'?' selected':''}>Trials</option><option value="task"${o.measure==='task'?' selected':''}>Task analysis</option></select></label><label class="f" style="flex:0 1 100px">Sessions met<input type="number" data-f="x" value="${o.x}" min="1" max="10"></label><label class="f" style="flex:0 1 90px">Out of<input type="number" data-f="y" value="${o.y}" min="1" max="10"></label>${o.measure==='trials'?`<label class="f" style="flex:0 1 110px">Trials on sheet<input type="number" data-f="n" value="${o.n||10}" min="1" max="30"></label>`:''}<button class="btn d" data-a="delObj">Remove</button></div>
   ${o.measure==='task'?`<label class="f">Steps, one per line<textarea data-f="steps">${esc(o.steps.join('\n'))}</textarea></label>`:''}</div>`).join('')}
   <div class="row" style="margin-left:16px"><button class="btn" data-a="addObj">Add objective</button></div></div>`).join('')}
   <div class="row"><button class="btn" data-a="addGoal">Add goal</button></div></div>`).join('')}
@@ -309,6 +411,10 @@ $('#nav').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b
 $('#showNames').addEventListener('change',e=>{showNames=e.target.checked;render()});
 $('#main').addEventListener('click',async e=>{
   const kb=e.target.closest('[data-k]');if(kb){kidId=kb.dataset.k;open=null;render();return}
+  if(e.target.id==='shPdf'){const b=e.target;b.disabled=true;try{await sheetsPdf()}finally{b.disabled=false}return}
+  const rv=e.target.closest('[data-rv]');if(rv&&pending){const [ii,i]=rv.dataset.rv.split(':').map(Number),it=pending.items[ii];it.marks[i]=it.marks[i]===rv.dataset.c?null:rv.dataset.c;pending.unsure.delete(`${it.o.num}:${i}`);renderSheets();return}
+  if(e.target.id==='rvSave'&&pending){savePending();return}
+  if(e.target.id==='rvDiscard'&&pending){URL.revokeObjectURL(pending.url);pending=null;renderSheets();return}
   if(e.target.id==='pdfBtn'){const b=e.target;b.disabled=true;try{await makePdf()}finally{b.disabled=false}return}
   const ob=e.target.closest('[data-o]'),o=ob&&allObj(kid()).find(x=>x.o.id===ob.dataset.o)?.o;
   if(o&&e.target.closest('[data-open]')){open=open===o.id?null:o.id;renderRec();return}
@@ -332,6 +438,14 @@ $('#main').addEventListener('click',async e=>{
   else if(a==='sample'){S=seed();kidId=S.students[0].id}
   if(a!=='sample')S.sample=false;save();render();
 });
+$('#main').addEventListener('change',e=>{
+  if(e.target.id==='shPhoto'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';readSheet(f)}
+  else if(e.target.id==='shWho')sheetWho=e.target.value;
+  else if(e.target.id==='shSkip')skipMastered=e.target.checked;
+  else if(e.target.id==='shDate'&&e.target.value)sheetDate=e.target.value;
+  else if(e.target.id==='rvKid'&&pending){const k=S.students.find(x=>x.id===e.target.value);pending.kidId=k.id;pending.items=pending.items.map(it=>({o:allObj(k).find(x=>x.o.num===it.o.num)?.o,marks:it.marks})).filter(it=>it.o);renderSheets()}
+  else if(e.target.id==='rvDate'&&pending&&e.target.value){pending.date=e.target.value;renderSheets()}
+});
 $('#main').addEventListener('input',e=>{
   if(['pName','pStart','pEnd'].includes(e.target.id)){const v=e.target.value;if(e.target.id==='pName')S.period.name=v||'Progress report';else if(v)S.period[e.target.id==='pStart'?'start':'end']=v;save();if(e.target.id!=='pName')renderRep();return}
   const f=e.target.dataset.f;if(!f)return;
@@ -340,13 +454,14 @@ $('#main').addEventListener('input',e=>{
   const v=e.target.value,num=(x,lo,hi,d)=>Math.min(hi,Math.max(lo,+x||d));
   if(f==='name')k.name=v;else if(f==='gnum')g.num=v;else if(f==='area')g.area=v;else if(f==='gtext')g.text=v;
   else if(f==='onum')o.num=v;else if(f==='otext')o.text=v;else if(f==='target')o.target=num(v,10,100,80);
-  else if(f==='x')o.x=num(v,1,10,3);else if(f==='y')o.y=num(v,1,10,3);
+  else if(f==='x')o.x=num(v,1,10,3);else if(f==='n')o.n=num(v,1,30,10);else if(f==='y')o.y=num(v,1,10,3);
   else if(f==='steps')o.steps=v.split('\n').map(s=>s.trim()).filter(Boolean);
   else if(f==='measure'){o.measure=v;save();renderSet();return}
   S.sample=false;save();
 });
 render();
-if(window.claude&&window.claude.use)claude.use('downloads').then(d=>{downloads=d}).catch(()=>{});
+if(window.claude&&window.claude.use){claude.use('downloads').then(d=>{downloads=d}).catch(()=>{});
+  claude.use('sample').then(async s=>{sampleFn=s;if(!s)return;const l=await s.limits().catch(()=>null);canImg=!!(l&&l.images);if(view==='sheets')renderSheets()}).catch(()=>{})}
 }
 </script>
 </body>
