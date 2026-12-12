@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SparkTrack</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: minimal, quiet, exact — a teacher's tool that stays out of the way
+   IDEA: the IEP itself — numbered goals and objectives — turned into a live data sheet
+   PICTURE: the objective list, each row with a tiny trend line; tapping a row opens its recorder
+   COLOUR and TYPE: white and ink with gray rules and one blue accent; result dots are the only other colour; IBM Plex Sans
+   LAYOUT: top bar with four sections; student list left, IEP objectives right; stacks on phones */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111214);--ink:light-dark(#16181c,#ececee);--soft:light-dark(#6b7078,#9da1a9);--line:light-dark(#e6e7ea,#2a2c31);--fill:light-dark(#f5f6f7,#1b1c20);--acc:light-dark(#2457d6,#7ea2ff);
+--i:#2f8f4e;--p:#d79a1e;--x:#cc4b42}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;align-items:center;gap:20px;padding:12px max(4vw,16px);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5;flex-wrap:wrap}
+.brand{font-weight:600;font-size:17px;letter-spacing:-.01em}
+nav{display:flex;gap:2px;flex:1}
+nav button{border:0;background:none;padding:8px 12px;border-radius:8px;color:var(--soft);font-weight:500;min-height:40px}
+nav button[aria-current=true]{color:var(--ink);background:var(--fill)}
+.names{display:flex;gap:8px;align-items:center;color:var(--soft);font-size:13px}.names input{width:18px;height:18px;accent-color:var(--acc)}
+.sample{font-size:13px;color:var(--soft);padding:8px max(4vw,16px) 0;max-width:1240px;margin:0 auto}
+@media(max-width:640px){nav{order:3;flex-basis:100%}nav button{flex:1;padding:8px 4px}}
+</style>
+<header>
+  <span class="brand">SparkTrack</span>
+  <nav id="nav"><button data-v="rec" aria-current="true">Record</button><button data-v="prog">Progress</button><button data-v="rep">Reports</button><button data-v="set">Setup</button></nav>
+  <label class="names"><input type="checkbox" id="showNames"> Show names</label>
+</header>
+<p class="sample" id="sample">Sample classroom with made-up goals and data. Set up your own students in Setup.</p>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:16px max(4vw,16px) 60px}
+.split{display:grid;grid-template-columns:190px minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:760px){.split{grid-template-columns:minmax(0,1fr);gap:14px}}
+.kids{display:flex;flex-direction:column;gap:2px;position:sticky;top:78px}
+@media(max-width:760px){.kids{position:static;flex-direction:row;overflow-x:auto;gap:6px}}
+.kid{border:0;background:none;text-align:start;padding:10px 12px;border-radius:8px;display:flex;justify-content:space-between;gap:8px;min-height:44px;align-items:center;flex:none}
+.kid[aria-pressed=true]{background:var(--fill);font-weight:600}
+.kid small{color:var(--soft);font-weight:400}
+h2.area{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--soft);margin:26px 0 6px}
+h2.area:first-of-type{margin-top:0}
+.goal{margin:0 0 4px;font-weight:600;font-size:15px}
+.goal span{color:var(--soft);font-weight:400}
+.obj{border-top:1px solid var(--line)}
+.objs{margin-bottom:18px;border-bottom:1px solid var(--line)}
+.orow{width:100%;border:0;background:none;display:grid;grid-template-columns:44px minmax(0,1fr) 92px 74px;gap:12px;align-items:center;padding:12px 4px;text-align:start;min-height:56px}
+.orow .n{color:var(--soft);font-variant-numeric:tabular-nums}
+.orow .tx{line-height:1.35}
+.orow .tx small{display:block;color:var(--soft);font-size:13px;margin-top:2px}
+.orow svg{width:92px;height:28px}
+.orow .pc{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.orow .pc small{display:block;font-weight:400;color:var(--soft);font-size:12px}
+@media(max-width:560px){.orow{grid-template-columns:36px minmax(0,1fr) 64px}.orow svg{display:none}}
+.st{color:var(--soft)}.st.ok{color:var(--i)}
+</style>
+<main id="main"></main>
+
+<style>
+.rec{padding:4px 4px 18px 60px}
+@media(max-width:560px){.rec{padding-left:4px}}
+.dots{display:flex;flex-wrap:wrap;gap:5px;min-height:22px;margin:4px 0 12px;align-items:center}
+.d{display:inline-block;width:18px;height:18px;border-radius:50%;flex:none}.d.I{background:var(--i)}.d.P{background:var(--p)}.d.X{background:var(--x)}
+.pads{display:flex;flex-wrap:wrap;gap:6px}
+.pad{border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:52px;min-width:52px;padding:6px 12px;font-weight:500;display:flex;align-items:center;gap:8px;justify-content:center}
+.pad:active{background:var(--fill)}
+.pad .d{width:12px;height:12px}
+.pad.big{min-width:140px}
+.steps{width:100%;border-collapse:collapse;margin:4px 0 10px}
+.steps td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+.steps td:first-child{width:28px;color:var(--soft);font-variant-numeric:tabular-nums}
+.seg{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.seg button{border:1px solid var(--line);background:var(--bg);border-radius:8px;min-width:40px;min-height:40px;font-size:13px;font-weight:500}
+.seg button[aria-pressed=true].I{background:var(--i);border-color:var(--i);color:#fff}
+.seg button[aria-pressed=true].P{background:var(--p);border-color:var(--p);color:#241800}
+.seg button[aria-pressed=true].X{background:var(--x);border-color:var(--x);color:#fff}
+@media(max-width:560px){.steps tr{display:grid;grid-template-columns:24px 1fr}.steps td{border:0}.steps td:last-child{grid-column:1/-1;border-bottom:1px solid var(--line);padding-bottom:10px}.seg{justify-content:flex-start}}
+.sum{font-size:13px;color:var(--soft);display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;align-items:center}.sum b{color:var(--ink);font-weight:600}
+.key{display:flex;gap:14px;font-size:12px;color:var(--soft);flex-wrap:wrap;margin:0 0 14px}.key span{display:flex;align-items:center;gap:5px}.key .d{width:10px;height:10px}
+</style>
+
+<style>
+.card{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:12px}
+.card h3{margin:0 0 2px;font-size:15px;font-weight:600}
+.meta{color:var(--soft);font-size:13px;margin:0 0 8px}
+.fig{position:relative;height:180px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:10px 0}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--soft);flex:1 1 160px}
+input[type=text],input[type=number],input[type=date],select,textarea{font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);min-height:42px;width:100%}
+textarea{min-height:90px;line-height:1.45}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 16px;min-height:42px;font-weight:500}
+.btn.p{background:var(--ink);color:var(--bg);border-color:var(--ink)}.btn.d{color:var(--x)}
+.btn:disabled{opacity:.5}
+.doc{border:1px solid var(--line);border-radius:4px;padding:clamp(18px,4vw,44px);max-width:820px;background:light-dark(#fff,#16171a)}
+.doc h1{font-size:22px;margin:0 0 2px;font-weight:600}
+.doc h4{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--soft);margin:22px 0 4px}
+.doc p{margin:4px 0}
+.doc table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+.doc th,.doc td{text-align:left;padding:6px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.doc th{font-weight:600;color:var(--soft);font-size:12px}
+.doc td.r,.doc th.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.doc table{font-size:12px}.doc th:nth-child(3),.doc td:nth-child(3){display:none}}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+</style>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='sparktrack.v2';
+const PROMPTS=[['G','Gestural'],['V','Verbal'],['M','Model'],['PP','Partial physical'],['FP','Full physical']];
+const CODES=['I','G','V','M','PP','FP','X'];
+const uid=()=>Math.random().toString(36).slice(2,9);
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const today=()=>ymd(new Date());
+const fmt=s=>parse(s).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+const fmtLong=s=>parse(s).toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'});
+const cls=c=>c==='I'?'I':c==='X'?'X':'P';
+const codeName=c=>c==='I'?'Independent':c==='X'?'Incorrect / not done':PROMPTS.find(p=>p[0]===c)[1]+' prompt';
+
+/* ---------- sample classroom: made-up goals and data ---------- */
+function seed(){
+  let r=11;const rnd=()=>(r=(r*9301+49297)%233280)/233280;
+  const O=(num,text,target,measure,steps,x=3,y=3)=>({id:uid(),num,text,target,measure,steps:steps||[],x,y,sessions:[]});
+  const A=[
+   {id:uid(),num:'1',area:'Communication',text:'Will use an AAC device to request help or a break across school settings.',objectives:[
+     O('1.1','Requests help using AAC device when a task is difficult.',80,'trials'),
+     O('1.2','Requests a break using AAC device before leaving the work area.',80,'trials')]},
+   {id:uid(),num:'2',area:'Daily living skills',text:'Will complete personal hygiene and dressing routines.',objectives:[
+     O('2.1','Brushes teeth following a visual sequence.',80,'task',['Gets toothbrush and paste','Wets brush','Applies toothpaste','Brushes top teeth','Brushes bottom teeth','Rinses mouth','Puts supplies away']),
+     O('2.2','Washes hands following a visual sequence.',100,'task',['Turns on water','Wets hands','Uses soap','Scrubs 20 seconds','Rinses','Dries hands']),
+     O('2.3','Puts on a jacket and zips it.',80,'task',['Holds jacket by collar','Puts in first arm','Puts in second arm','Lines up zipper','Zips to top'])]},
+   {id:uid(),num:'3',area:'Career / vocational / transition',text:'Given a visual work system, will complete a packaging task with 90% accuracy across 4 of 5 consecutive work sessions.',objectives:[
+     O('3.1','Folds hand towels in thirds and stacks them.',80,'task',['Lays towel flat','Folds left third','Folds right third','Folds in half','Places on stack'],4,5),
+     O('3.2','Counts 5 items into each bag using a visual model.',80,'trials')]},
+   {id:uid(),num:'4',area:'Academic',text:'Will read functional sight words found in community settings.',objectives:[
+     O('4.1','Matches 10 community sight words (e.g., EXIT, STOP, RESTROOM) to pictures.',80,'trials')]}];
+  const generic=[['Communication','Requests a preferred item using AAC.','trials'],['Communication','Answers "what is it?" for 10 common objects.','trials'],['Daily living skills','Washes hands following a visual sequence.','task',['Turns on water','Wets hands','Uses soap','Scrubs 20 seconds','Rinses','Dries hands']],['Social / emotional / behavioral','Waits 2 minutes for a turn without leaving the group.','trials'],['Academic','Matches number to quantity 1–10.','trials']];
+  const students=[{id:uid(),code:'A',name:'',goals:A}];
+  for(let i=1;i<6;i++){const g1=generic[i%generic.length],g2=generic[(i+2)%generic.length];
+    students.push({id:uid(),code:String.fromCharCode(65+i),name:'',goals:[g1,g2].map((g,j)=>({id:uid(),num:String(j+1),area:g[0],text:g[1],objectives:[O(`${j+1}.1`,g[1],80,g[2],g[3])]}))})}
+  for(const s of students)for(const g of s.goals)for(const o of g.objectives){
+    const start=.2+rnd()*.35,slope=.012+rnd()*.025,n=o.measure==='task'?o.steps.length:10;
+    for(let k=26;k>=1;k--){const d=new Date();d.setDate(d.getDate()-k);if(d.getDay()===0||d.getDay()===6||rnd()<.25)continue;
+      const p=Math.min(.97,start+slope*(26-k)),t=[];
+      for(let q=0;q<n;q++){const x=rnd();t.push(x<p?'I':x<p+(1-p)*.8?PROMPTS[Math.floor(rnd()*4)][0]:'X')}
+      o.sessions.push({d:ymd(d),t})}}
+  const end=new Date(),start=new Date();start.setDate(start.getDate()-27);
+  return{v:2,sample:true,period:{name:'Marking period 2',start:ymd(start),end:ymd(end)},students};
+}
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!Array.isArray(S.students))S=seed();
+let view='rec',kidId=S.students[0]?.id,open=null,showNames=false,downloads=null;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Couldn’t save on this device')}};
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2400)}
+const kid=()=>S.students.find(k=>k.id===kidId)||S.students[0];
+const label=k=>showNames&&k.name?k.name:'Student '+k.code;
+const allObj=k=>k.goals.flatMap(g=>g.objectives.map(o=>({g,o})));
+
+/* ---------- maths ---------- */
+const pct=t=>{const v=t.filter(c=>c);return v.length?Math.round(100*v.filter(c=>c==='I').length/v.length):null};
+const done=o=>o.sessions.filter(s=>s.t.some(c=>c)).sort((a,b)=>a.d<b.d?-1:1);
+const inRange=(o,a,b)=>done(o).filter(s=>s.d>=a&&s.d<=b);
+const mastered=o=>{const s=done(o).slice(-o.y);return s.length===o.y&&s.filter(x=>pct(x.t)>=o.target).length>=o.x};
+const avg=a=>a.length?Math.round(a.reduce((s,x)=>s+pct(x.t),0)/a.length):null;
+function status(o){const s=done(o);if(mastered(o))return['Mastered','ok'];if(s.length<3)return['Not enough data',''];
+  const l=avg(s.slice(-3)),f=avg(s.slice(-6,-3).length?s.slice(-6,-3):s.slice(0,3));
+  return l>=o.target-10?['Close to criterion','']:l>f+4?['Improving','']:l<f-4?['Needs attention','']:['Steady',''];}
+const rule=o=>`${o.target}% ${o.measure==='task'?'of steps independent':'independent'} · ${o.x} of ${o.y} sessions`;
+const todayS=o=>{let s=o.sessions.find(x=>x.d===today());if(!s){s={d:today(),t:o.measure==='task'?o.steps.map(()=>null):[]};o.sessions.push(s)}
+  if(o.measure==='task')while(s.t.length<o.steps.length)s.t.push(null);return s};
+function spark(o){const s=done(o).slice(-10);if(s.length<2)return'<svg></svg>';
+  const X=i=>2+88*i/(s.length-1),Y=v=>26-24*v/100;
+  return`<svg viewBox="0 0 92 28" aria-hidden="true"><line x1="0" x2="92" y1="${Y(o.target)}" y2="${Y(o.target)}" stroke="currentColor" opacity=".18" stroke-dasharray="2 2"/><polyline fill="none" stroke="var(--acc)" stroke-width="1.6" points="${s.map((x,i)=>`${X(i).toFixed(1)},${Y(pct(x.t)).toFixed(1)}`).join(' ')}"/></svg>`}
+
+/* ---------- views ---------- */
+function render(){
+  document.querySelectorAll('#nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===view));
+  $('#sample').style.display=S.sample?'':'none';
+  if(!S.students.length&&view!=='set'){$('#main').innerHTML='<p class="meta">No students yet. Add them in Setup.</p>';return}
+  ({rec:renderRec,prog:renderProg,rep:renderRep,set:renderSet})[view]();
+}
+const kidList=extra=>`<div class="kids" aria-label="Students">${S.students.map(k=>`<button class="kid" data-k="${esc(k.id)}" aria-pressed="${k.id===kid().id}">${esc(label(k))}<small>${extra(k)}</small></button>`).join('')}</div>`;
+function byArea(k,fn){let h='',last='';for(const g of k.goals){if(g.area!==last){h+=`<h2 class="area">${esc(g.area)}</h2>`;last=g.area}
+  h+=`<p class="goal"><span>Goal ${esc(g.num)}.</span> ${esc(g.text)}</p>`+fn(g)}return h||'<p class="meta">No goals yet. Add them in Setup.</p>'}
+
+function renderRec(){
+  const k=kid();
+  const body=byArea(k,g=>`<div class="objs">${g.objectives.map(o=>{
+    const t=(o.sessions.find(x=>x.d===today())||{t:[]}).t,p=pct(t),n=t.filter(c=>c).length,[st,sc]=status(o);
+    return`<div class="obj" data-o="${esc(o.id)}"><button class="orow" data-open aria-expanded="${open===o.id}"><span class="n">${esc(o.num)}</span><span class="tx">${esc(o.text)}<small>${esc(rule(o))} · <span class="st ${sc}">${st}</span></small></span>${spark(o)}<span class="pc">${p===null?'–':p+'%'}<small>${n?`${n} ${o.measure==='task'?'steps':'trials'} today`:'today'}</small></span></button>${open===o.id?recorder(o):''}</div>`}).join('')}</div>`);
+  $('#main').innerHTML=`<div class="split">${kidList(k=>{const n=allObj(k).filter(({o})=>o.sessions.some(s=>s.d===today()&&s.t.some(c=>c))).length;return n?`${n} today`:''})}<div>
+  <div class="key"><span><i class="d I"></i>Independent</span><span><i class="d P"></i>Prompted</span><span><i class="d X"></i>Incorrect / not done</span><span>Tap an objective to record</span></div>${body}</div></div>`;
+}
+function recorder(o){
+  const s=o.sessions.find(x=>x.d===today())||{t:o.measure==='task'?o.steps.map(()=>null):[]};
+  if(o.measure==='task'){
+    return`<div class="rec"><table class="steps">${o.steps.map((st,i)=>`<tr><td>${i+1}</td><td>${esc(st)}</td><td><div class="seg" role="group" aria-label="Step ${i+1}">${CODES.map(c=>`<button data-step="${i}" data-c="${c}" class="${cls(c)}" aria-pressed="${s.t[i]===c}" title="${codeName(c)}">${c==='I'?'✓':c==='X'?'✗':c}</button>`).join('')}</div></td></tr>`).join('')}</table>
+    <div class="sum"><span>Steps independent <b>${pct(s.t)===null?'–':pct(s.t)+'%'}</b></span><span>Scored <b>${s.t.filter(c=>c).length} / ${o.steps.length}</b></span><button class="btn" data-clear>Clear today</button></div></div>`}
+  return`<div class="rec"><div class="dots">${s.t.length?s.t.map(c=>`<i class="d ${cls(c)}" title="${esc(codeName(c))}"></i>`).join(''):'<span class="meta">Tap after each trial.</span>'}</div>
+  <div class="pads"><button class="pad big" data-c="I"><i class="d I"></i>Independent</button>${PROMPTS.map(([c,n])=>`<button class="pad" data-c="${c}" title="${n} prompt"><i class="d P"></i>${c}</button>`).join('')}<button class="pad big" data-c="X"><i class="d X"></i>Incorrect</button><button class="pad" data-undo aria-label="Undo last trial">Undo</button></div>
+  <div class="sum"><span>Trials <b>${s.t.length}</b></span><span>Independent <b>${pct(s.t)===null?'–':pct(s.t)+'%'}</b></span><span>Prompted <b>${s.t.filter(c=>cls(c)==='P').length}</b></span></div></div>`;
+}
+function renderProg(){
+  const k=kid();
+  const body=byArea(k,g=>g.objectives.map(o=>{const s=done(o),[st,sc]=status(o);
+    return`<div class="card"><h3>${esc(o.num)} ${esc(o.text)}</h3><p class="meta">${esc(rule(o))} · ${s.length} sessions · last 3 average ${avg(s.slice(-3))??'–'}% · <span class="st ${sc}">${st}</span></p><div class="fig"><svg data-chart="${esc(o.id)}" role="img" aria-label="Percent independent by session"></svg></div></div>`}).join(''));
+  $('#main').innerHTML=`<div class="split">${kidList(k=>`${allObj(k).filter(({o})=>mastered(o)).length}/${allObj(k).length} met`)}<div>${body}</div></div>`;
+  drawCharts(k);
+}
+function drawCharts(k){
+  document.querySelectorAll('[data-chart]').forEach(svg=>{
+    const o=allObj(k).find(x=>x.o.id===svg.dataset.chart)?.o;if(!o)return;
+    const draw=()=>{const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;const s=done(o);
+      const L=30,R=8,T=14,B=22,w=W-L-R,h=H-T-B,n=Math.max(s.length,2),X=i=>L+w*i/(n-1),Y=v=>T+h*(1-v/100);
+      let g=[0,50,100].map(v=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" opacity=".1"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" font-size="10" fill="currentColor" opacity=".55">${v}</text>`).join('');
+      g+=`<line x1="${L}" x2="${W-R}" y1="${Y(o.target)}" y2="${Y(o.target)}" stroke="currentColor" opacity=".45" stroke-dasharray="4 4"/><text x="${W-R}" y="${Y(o.target)-4}" text-anchor="end" font-size="10" fill="currentColor" opacity=".6">criterion ${o.target}%</text>`;
+      if(s.length){g+=`<polyline fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round" points="${s.map((x,i)=>`${X(i)},${Y(pct(x.t))}`).join(' ')}"/>`+s.map((x,i)=>`<circle cx="${X(i)}" cy="${Y(pct(x.t))}" r="3" fill="var(--bg)" stroke="var(--acc)" stroke-width="2"><title>${fmt(x.d)}: ${pct(x.t)}%</title></circle>`).join('');
+        const step=Math.ceil(s.length/(W<520?3:7));g+=s.map((x,i)=>i%step===0||i===s.length-1?`<text x="${X(i)}" y="${H-5}" text-anchor="${i===s.length-1?'end':i===0?'start':'middle'}" font-size="10" fill="currentColor" opacity=".55">${esc(fmt(x.d))}</text>`:'').join('')}
+      svg.innerHTML=g};
+    draw();new ResizeObserver(draw).observe(svg)});
+}
+
+/* ---------- reports ---------- */
+function reportData(k){const a=S.period.start,b=S.period.end;
+  return k.goals.map(g=>({g,rows:g.objectives.map(o=>{const s=inRange(o,a,b),f=s.slice(0,3),l=s.slice(-3);
+    const pr={};s.flatMap(x=>x.t).forEach(c=>{if(c&&c!=='I'&&c!=='X')pr[c]=(pr[c]||0)+1});const top=Object.entries(pr).sort((x,y)=>y[1]-x[1])[0];
+    return{o,s,first:avg(f),last:avg(l),st:status(o)[0],top:top?PROMPTS.find(p=>p[0]===top[0])[1].toLowerCase():null}})}))}
+function narrative(r){const {o,s,first,last,st,top}=r;if(!s.length)return'No data was collected for this objective during the reporting period.';
+  return`Across ${s.length} sessions, ${o.measure==='task'?'independent steps':'independent responding'} ${last>first?'increased':last<first?'decreased':'held steady'} from an average of ${first}% to ${last}% (criterion ${o.target}%, ${o.x} of ${o.y} sessions). ${st==='Mastered'?'The mastery criterion has been met.':'The criterion has not yet been met.'}${top?` When support was needed, ${top} prompts were used most often.`:''}`}
+function renderRep(){
+  const k=kid(),data=reportData(k);
+  $('#main').innerHTML=`<div class="split">${kidList(()=>'')}<div>
+  <div class="row"><label class="f">Report title<input type="text" id="pName" value="${esc(S.period.name)}" maxlength="60"></label><label class="f">From<input type="date" id="pStart" value="${esc(S.period.start)}"></label><label class="f">To<input type="date" id="pEnd" value="${esc(S.period.end)}"></label><button class="btn p" id="pdfBtn">Download PDF</button></div>
+  <p class="meta">The report identifies the student by code only. Review the wording before it goes home or into the IEP.</p>
+  <article class="doc"><h1>Progress report · Student ${esc(k.code)}</h1><p class="meta">${esc(S.period.name)} · ${fmtLong(S.period.start)} – ${fmtLong(S.period.end)}</p>
+  ${data.map(({g,rows})=>`<h4>${esc(g.area)}</h4><p><b>Goal ${esc(g.num)}.</b> ${esc(g.text)}</p>
+  <table><thead><tr><th>Objective</th><th class="r">Criterion</th><th class="r">Sessions</th><th class="r">Start → now</th><th>Status</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr><td>${esc(r.o.num)} ${esc(r.o.text)}<br><span class="meta">${esc(narrative(r))}</span></td><td class="r">${r.o.target}%</td><td class="r">${r.s.length}</td><td class="r">${r.s.length?`${r.first}% → ${r.last}%`:'–'}</td><td>${esc(r.st)}</td></tr>`).join('')}</tbody></table>`).join('')}
+  <p class="meta" style="margin-top:22px">Data collected with SparkTrack. Percentages are independent responses (or independent steps for task analyses) out of all scored opportunities.</p></article></div></div>`;
+}
+async function makePdf(){
+  const J=window.jspdf&&window.jspdf.jsPDF;if(!J){toast('The PDF tool didn’t load. Check the internet connection.');return}
+  const k=kid(),data=reportData(k),doc=new J({unit:'pt',format:'letter'});
+  const W=612,M=54,CW=W-2*M;let y=M;
+  const need=h=>{if(y+h>792-M){doc.addPage();y=M}};
+  const text=(s,size,style='normal',color=[22,24,28],gap=4)=>{doc.setFont('helvetica',style);doc.setFontSize(size);doc.setTextColor(...color);const lines=doc.splitTextToSize(String(s),CW);need(lines.length*size*1.25);doc.text(lines,M,y+size);y+=lines.length*size*1.25+gap};
+  text(`Progress report · Student ${k.code}`,18,'bold');
+  text(`${S.period.name} · ${fmtLong(S.period.start)} – ${fmtLong(S.period.end)}`,10,'normal',[107,112,120],14);
+  for(const {g,rows} of data){
+    need(70);doc.setDrawColor(230,231,234);doc.setLineWidth(.5);doc.line(M,y,W-M,y);y+=12;
+    text(g.area.toUpperCase(),8.5,'bold',[107,112,120],2);
+    text(`Goal ${g.num}. ${g.text}`,11,'bold',[22,24,28],8);
+    for(const r of rows){
+      need(130);
+      text(`${r.o.num}  ${r.o.text}`,10,'bold',[22,24,28],2);
+      text(`Criterion ${r.o.target}% (${r.o.x} of ${r.o.y} sessions) · ${r.s.length} sessions · ${r.s.length?`${r.first}% to ${r.last}%`:'no data'} · ${r.st}`,9,'normal',[107,112,120],6);
+      if(r.s.length>1){const ch=64,cx=M+22,cw=CW-22;
+        const X=i=>cx+cw*i/(r.s.length-1),Y=v=>y+ch-ch*v/100;
+        doc.setDrawColor(230,231,234);doc.setLineWidth(.5);[0,50,100].forEach(v=>doc.line(cx,Y(v),cx+cw,Y(v)));
+        doc.setDrawColor(150,150,150);doc.setLineDashPattern([3,3],0);doc.line(cx,Y(r.o.target),cx+cw,Y(r.o.target));doc.setLineDashPattern([],0);
+        doc.setDrawColor(36,87,214);doc.setLineWidth(1.4);
+        for(let i=1;i<r.s.length;i++)doc.line(X(i-1),Y(pct(r.s[i-1].t)),X(i),Y(pct(r.s[i].t)));
+        doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(140,140,140);doc.text('100%',cx-4,Y(100)+2,{align:'right'});doc.text('0%',cx-4,Y(0)+2,{align:'right'});
+        doc.text(fmt(r.s[0].d),cx,Y(0)+10);doc.text(fmt(r.s.at(-1).d),cx+cw,Y(0)+10,{align:'right'});
+        y+=ch+18;doc.setLineWidth(.5)}
+      text(narrative(r),9.5,'normal',[22,24,28],14);
+    }
+  }
+  text('Data collected with SparkTrack. The student is identified by code only. Percentages are independent responses (or independent steps for task analyses) out of all scored opportunities.',8,'normal',[140,140,140]);
+  const fn=`Progress report - Student ${k.code} - ${S.period.end}.pdf`;
+  try{if(downloads){await downloads.save({filename:fn,data:doc.output('blob')});toast('PDF ready')}else{doc.save(fn)}}
+  catch(e){toast('The download was cancelled or blocked')}
+}
+
+/* ---------- setup ---------- */
+function renderSet(){
+  $('#main').innerHTML=`${S.students.map(k=>`<div class="card" data-sk="${esc(k.id)}"><div class="row"><h3 style="flex:1 1 120px">Student ${esc(k.code)}</h3><label class="f">Private name, stays on this device<input type="text" data-f="name" value="${esc(k.name)}" maxlength="30" autocomplete="off"></label><button class="btn d" data-a="delKid">Remove</button></div>
+  ${k.goals.map(g=>`<div data-sg="${esc(g.id)}" style="margin:14px 0;padding-top:12px;border-top:1px solid var(--line)"><div class="row"><label class="f" style="flex:0 1 80px">Goal #<input type="text" data-f="gnum" value="${esc(g.num)}" maxlength="6"></label><label class="f">Area<input type="text" data-f="area" value="${esc(g.area)}" maxlength="60"></label><button class="btn d" data-a="delGoal">Remove goal</button></div>
+  <label class="f">Annual goal<textarea data-f="gtext" maxlength="400">${esc(g.text)}</textarea></label>
+  ${g.objectives.map(o=>`<div data-so="${esc(o.id)}" style="margin:12px 0 0 16px"><div class="row"><label class="f" style="flex:0 1 80px">#<input type="text" data-f="onum" value="${esc(o.num)}" maxlength="8"></label><label class="f" style="flex:3 1 260px">Objective<input type="text" data-f="otext" value="${esc(o.text)}" maxlength="300"></label></div>
+  <div class="row"><label class="f" style="flex:0 1 110px">Criterion %<input type="number" data-f="target" value="${o.target}" min="10" max="100"></label><label class="f" style="flex:0 1 150px">Data type<select data-f="measure"><option value="trials"${o.measure==='trials'?' selected':''}>Trials</option><option value="task"${o.measure==='task'?' selected':''}>Task analysis</option></select></label><label class="f" style="flex:0 1 100px">Sessions met<input type="number" data-f="x" value="${o.x}" min="1" max="10"></label><label class="f" style="flex:0 1 90px">Out of<input type="number" data-f="y" value="${o.y}" min="1" max="10"></label><button class="btn d" data-a="delObj">Remove</button></div>
+  ${o.measure==='task'?`<label class="f">Steps, one per line<textarea data-f="steps">${esc(o.steps.join('\n'))}</textarea></label>`:''}</div>`).join('')}
+  <div class="row" style="margin-left:16px"><button class="btn" data-a="addObj">Add objective</button></div></div>`).join('')}
+  <div class="row"><button class="btn" data-a="addGoal">Add goal</button></div></div>`).join('')}
+  <div class="row"><button class="btn p" data-a="addKid">Add student</button></div>
+  <div class="card"><h3>Export</h3><p class="meta">CSV of every session with student codes only, for a spreadsheet or district system.</p><button class="btn" data-a="csv">Copy CSV</button></div>
+  <div class="card"><h3>Start fresh</h3><p class="meta">Remove the sample classroom and set up your own.</p><div class="row"><button class="btn d" data-a="clear">Clear everything</button><button class="btn" data-a="sample">Reload sample</button></div></div>`;
+}
+
+/* ---------- events ---------- */
+$('#nav').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b){view=b.dataset.v;open=null;render();scrollTo(0,0)}});
+$('#showNames').addEventListener('change',e=>{showNames=e.target.checked;render()});
+$('#main').addEventListener('click',async e=>{
+  const kb=e.target.closest('[data-k]');if(kb){kidId=kb.dataset.k;open=null;render();return}
+  if(e.target.id==='pdfBtn'){const b=e.target;b.disabled=true;try{await makePdf()}finally{b.disabled=false}return}
+  const ob=e.target.closest('[data-o]'),o=ob&&allObj(kid()).find(x=>x.o.id===ob.dataset.o)?.o;
+  if(o&&e.target.closest('[data-open]')){open=open===o.id?null:o.id;renderRec();return}
+  if(o&&e.target.closest('[data-step]')){const b=e.target.closest('[data-step]'),s=todayS(o),i=+b.dataset.step;s.t[i]=s.t[i]===b.dataset.c?null:b.dataset.c;S.sample=false;save();renderRec();return}
+  if(o&&e.target.closest('[data-c]')){todayS(o).t.push(e.target.closest('[data-c]').dataset.c);S.sample=false;save();renderRec();return}
+  if(o&&e.target.closest('[data-undo]')){todayS(o).t.pop();save();renderRec();return}
+  if(o&&e.target.closest('[data-clear]')){const s=todayS(o);s.t=o.steps.map(()=>null);save();renderRec();return}
+  const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+  const k=S.students.find(x=>x.id===e.target.closest('[data-sk]')?.dataset.sk),g=k?.goals.find(x=>x.id===e.target.closest('[data-sg]')?.dataset.sg),obj=g?.objectives.find(x=>x.id===e.target.closest('[data-so]')?.dataset.so);
+  const sure=()=>{const b=e.target.closest('button');if(b.dataset.sure)return true;b.dataset.sure=1;b.textContent='Tap again to confirm';return false};
+  if(a==='addKid'){const used=new Set(S.students.map(s=>s.code));let c=65;while(used.has(String.fromCharCode(c)))c++;S.students.push({id:uid(),code:String.fromCharCode(c),name:'',goals:[]})}
+  else if(a==='delKid'){if(!sure())return;S.students=S.students.filter(x=>x!==k)}
+  else if(a==='addGoal')k.goals.push({id:uid(),num:String(k.goals.length+1),area:'Area',text:'',objectives:[]});
+  else if(a==='delGoal'){if(!sure())return;k.goals=k.goals.filter(x=>x!==g)}
+  else if(a==='addObj')g.objectives.push({id:uid(),num:`${g.num}.${g.objectives.length+1}`,text:'',target:80,measure:'trials',steps:[],x:3,y:3,sessions:[]});
+  else if(a==='delObj'){if(!sure())return;g.objectives=g.objectives.filter(x=>x!==obj)}
+  else if(a==='csv'){const rows=[['student','goal','objective','criterion','data_type','date','scored','independent','prompted','incorrect','pct_independent']];
+    for(const s of S.students)for(const gg of s.goals)for(const oo of gg.objectives)for(const d of done(oo)){const t=d.t.filter(c=>c);rows.push([s.code,gg.num,oo.num+' '+oo.text,oo.target,oo.measure,d.d,t.length,t.filter(c=>c==='I').length,t.filter(c=>cls(c)==='P').length,t.filter(c=>c==='X').length,pct(t)])}
+    try{await navigator.clipboard.writeText(rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n'));toast(`Copied ${rows.length-1} sessions`)}catch(err){toast('Copy was blocked on this device')}return}
+  else if(a==='clear'){if(!sure())return;S={v:2,sample:false,period:S.period,students:[]}}
+  else if(a==='sample'){S=seed();kidId=S.students[0].id}
+  if(a!=='sample')S.sample=false;save();render();
+});
+$('#main').addEventListener('input',e=>{
+  if(['pName','pStart','pEnd'].includes(e.target.id)){const v=e.target.value;if(e.target.id==='pName')S.period.name=v||'Progress report';else if(v)S.period[e.target.id==='pStart'?'start':'end']=v;save();if(e.target.id!=='pName')renderRep();return}
+  const f=e.target.dataset.f;if(!f)return;
+  const k=S.students.find(x=>x.id===e.target.closest('[data-sk]')?.dataset.sk);if(!k)return;
+  const g=k.goals.find(x=>x.id===e.target.closest('[data-sg]')?.dataset.sg),o=g?.objectives.find(x=>x.id===e.target.closest('[data-so]')?.dataset.so);
+  const v=e.target.value,num=(x,lo,hi,d)=>Math.min(hi,Math.max(lo,+x||d));
+  if(f==='name')k.name=v;else if(f==='gnum')g.num=v;else if(f==='area')g.area=v;else if(f==='gtext')g.text=v;
+  else if(f==='onum')o.num=v;else if(f==='otext')o.text=v;else if(f==='target')o.target=num(v,10,100,80);
+  else if(f==='x')o.x=num(v,1,10,3);else if(f==='y')o.y=num(v,1,10,3);
+  else if(f==='steps')o.steps=v.split('\n').map(s=>s.trim()).filter(Boolean);
+  else if(f==='measure'){o.measure=v;save();renderSet();return}
+  S.sample=false;save();
+});
+render();
+if(window.claude&&window.claude.use)claude.use('downloads').then(d=>{downloads=d}).catch(()=>{});
+}
+</script>
+</body>
+</html>
